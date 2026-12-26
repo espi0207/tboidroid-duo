@@ -2,6 +2,18 @@
 
 What changed in tboi-recomp, before this project, is in [docs/tboi-recomp-changelog.md](docs/tboi-recomp-changelog.md).
 
+## 0.3.2
+
+- **Saves in Steam Cloud** (issue #3): turn it on under *Steam account*. The newest save comes when you play and yours goes when you leave. If both have
+  changed, it shows the two and you choose; what is replaced is kept in *Earlier progress*. Progress and run always travel together. Off until you turn it on.
+  - A run of a newer version of the game is left where it is: an older one would throw it away.
+  - If Steam does not answer, you play with what is here.
+  - It is new. So far it has been tested with a simulated Steam Cloud, not with real accounts: export your saves before you turn it on (*More options*).
+  - New permission: seeing whether there is a network, so as not to wait for Steam without one.
+- **Importing a game some launchers have changed** (issue #4): the ones that open the game on Android may replace `isaac-ng.exe` and leave Steam's beside it. That one is
+  used now. If the folder is not good, the menu says which game it has and what is missing: Repentance+, another version, or the original file.
+- The app no longer has the code that read a Steam key from a file; nothing used it.
+
 ## 0.3.1
 
 - **Repentance+ v1.9.7.22**, the update Steam put out on 24 December, can be imported. v1.9.7.20 still works: the app has what each one needs and

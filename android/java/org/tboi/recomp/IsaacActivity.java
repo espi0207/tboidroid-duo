@@ -150,6 +150,7 @@ public class IsaacActivity extends Activity {
         super.onResume();
         ControlsView.readPadLayout(this);
         NativeBridge.setPaused(0);
+        away = false;
         if (typing != null) typing.resume();
         Together.awake(true);
         showPanel();
@@ -198,6 +199,18 @@ public class IsaacActivity extends Activity {
         if (over) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
     }
 
+    private volatile boolean away;
+    /** In the background, once the game has written the run (PREF_SAVE_LEAVE): from here it may never come back. */
+    private void sendSaves() {
+        away = true;
+        if (!SteamCloud.on(this)) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            android.os.SystemClock.sleep(2500);
+            if (away) new SteamCloud.Turn().go(app, true, null);
+        }, "steam-saves-up").start();
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -205,6 +218,7 @@ public class IsaacActivity extends Activity {
         if (typing != null) typing.pause();
         Together.awake(false);
         SteamAccount.pause(this);
+        sendSaves();
         controls.releaseAll();
     }
 
