@@ -60,6 +60,8 @@ public class IsaacActivity extends Activity {
         controls.setDefaultFocusHighlightEnabled(false);      // Android's own focus frame, round the whole picture
         final android.content.SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         controls.setTouchMode(prefs.getInt(Launcher.PREF_TOUCH, Launcher.TOUCH_AUTO));
+        controls.setPads(prefs.getBoolean(Launcher.PREF_EACH, false));
+        NativeBridge.setMapWarp(prefs.getBoolean(Launcher.PREF_WARP, false));
         NativeBridge.setSharp(prefs.getBoolean(Launcher.PREF_SHARP, false));
         NativeBridge.setSaveOnLeave(prefs.getBoolean(Launcher.PREF_SAVE_LEAVE, true));
         final boolean fill = prefs.getBoolean(Launcher.PREF_FILL, false);

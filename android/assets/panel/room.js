@@ -191,10 +191,16 @@ const SHAPE_CELLS = {
 };
 function isCurrent(r) { return (r.grid === snap.map.cur || r.safe === snap.map.curSafe) && snap.map.cur >= 0; }
 function mapRooms() { return snap.map.rooms.filter(r => r.grid >= 0 && Rooms.shown(r, isCurrent(r))); }
+/** With the option on, a second touch on a room goes to it. The game looks at it all again (snapshot.lua). */
 function showRoomTip(r, x, y) {
-  const here = isCurrent(r), lines = [here ? ui('current') : roomName(r.type)];
+  const here = isCurrent(r), lines = [here ? ui('current') : roomName(r.type)], go = Rooms.reachable(r, here, snap.warp);
+  if (go && tip && tip.room === r.safe && tip.until > performance.now()) {
+    tip = null; host.go(r.safe); host.buzz(18); dirty = true;
+    return;
+  }
   if (!here) lines.push(r.visited > 0 ? (r.clear ? ui('cleared') : '') : ui('unexplored'));
-  tip = { x, y, lines: lines.filter(Boolean), until: performance.now() + 2500 };
+  if (go) lines.push(ui('go'));
+  tip = { x, y, lines: lines.filter(Boolean), until: performance.now() + 2500, room: r.safe };
   host.buzz(10);
   dirty = true;
 }

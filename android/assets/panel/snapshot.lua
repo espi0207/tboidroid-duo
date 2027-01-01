@@ -105,9 +105,10 @@ end
 -- panel: the lower screen is up; view: which player it shows, from 0, or -1, who holds this device (their controller: mine); open: only the port's own mods are on, and then
 -- achievements are not held back (isaac_duo_only_bundled_mods, android_jni.c); ask: something of Isaac's the player has
 -- touched on the panel, to say all about: "c118" (collectible), "t5" (trinket), "k3" (card), "p2" (pill colour);
--- share: how much of the chance of a deal is the angels' (0 to 1); left: what was left in each room (duo_level.h).
+-- share: how much of the chance of a deal is the angels' (0 to 1); left: what was left in each room (duo_level.h);
+-- go: a room to go to, touched on the map, or -1; nil if that is off, or playing with others.
 -- Returns the snapshot, and what the top screen leaves to the lower one: 1 the things in hand, 2 the boss's bar.
-return function(panel, view, open, ask, mine, share, left)
+return function(panel, view, open, ask, mine, share, left, go)
   local g = Game()
   -- the players there are to look at: Jacob and Esau, or people playing together. Not the ones that only follow
   -- (they have a parent), co-op babies, or the Tainted Forgotten's soul, who carries nothing of its own.
@@ -138,8 +139,12 @@ return function(panel, view, open, ask, mine, share, left)
   local function add(...) t[#t + 1] = table.concat({ ... }, F) end
 
   -- run: seed, time (frames at 30/s), paused, difficulty, character
+  -- Jacob's or Esau's, of who holds this device (1, 2), and whether with the game's classic controls: which buttons are whose
+  local twin = ({ [19] = 1, [20] = 2 })[p:GetPlayerType()]
+  if twin and p.ControllerIndex ~= ps[own + 1].ControllerIndex then twin = nil end
   add('G', seed, num(g.TimeCounter), g:IsPaused() and '1' or '0', num(g.Difficulty),
-      num(p:GetPlayerType()), str(p:GetName()), lang, num(#ps), num(vi), num(own))
+      num(p:GetPlayerType()), str(p:GetName()), lang, num(#ps), num(vi), num(own),
+      num(twin or 0), try(function() return Options.JacobEsauControls end) == 0 and '1' or '0')
   -- stats, as the pause screen shows them
   -- the chances as the game's own HUD works them out: none where no deal can open, the rest shared between the devil and
   -- the angels; with Duality both rooms open, and one chance is both's
@@ -365,6 +370,17 @@ return function(panel, view, open, ask, mine, share, left)
     end
     local desc = lv:GetCurrentRoomDesc()
     last.map = table.concat({ 'R', num(cur), num(desc and desc.SafeGridIndex or -1), table.concat(r, L) }, F)
+  end
+  -- going to a room touched on the map: one already seen and with nothing left to fight, from one that is too. Not in or out
+  -- of a curse room, whose door has its price, nor where the floor is another under the same numbers.
+  local can = go and cur >= 0 and (last.dim or 0) == 0 and rt ~= 10 and clear and not p:IsDead() and not g:IsPaused()
+      and not try(room.IsAmbushActive, room) and p.ControlsEnabled
+  add('W', can and '1' or '0')
+  if can and go >= 0 then
+    local d = lv:GetRoomByIdx(go, 0)
+    if d and d.Data and d.Clear and d.VisitedCount > 0 and d.Data.Type ~= 10 and d.GridIndex >= 0 and d.ListIndex ~= here.ListIndex then
+      g:StartRoomTransition(go, -1, 3)            -- Direction.NO_DIRECTION, RoomTransitionAnim.TELEPORT
+    end
   end
   t[#t + 1] = last.map
   return table.concat(t, '\n'), (#ps == 1 and 1 or 0) + (fight and #bl > 0 and 2 or 0)

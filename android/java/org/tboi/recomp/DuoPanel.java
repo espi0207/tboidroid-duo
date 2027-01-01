@@ -140,6 +140,7 @@ final class DuoPanel extends Presentation {
         s.setAllowContentAccess(false);
         s.setSupportZoom(false);
         s.setMediaPlaybackRequiresUserGesture(true);
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);      /* development builds only */
         web.addJavascriptInterface(new Bridge(), "DuoHost");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) { ready = true; lastMode = -99; lastMenu = -1; }
@@ -273,18 +274,23 @@ final class DuoPanel extends Presentation {
     private final class Bridge {
         /** Presses a game key for a moment: the same keys the game's keyboard controls use. */
         @JavascriptInterface public void press(String k) {
-            final int code = keyFor(k);
-            final int[] pad = padFor(k);
+            final boolean drop = k != null && k.startsWith("drop+");      /* with Jacob and Esau, what goes with the drop button */
+            final String key = drop ? k.substring(5) : k;
+            final int code = keyFor(key);
+            final int[] pad = padFor(key);
             if (code == 0 && pad == null) return;
+            if (drop && pad != null) pad[2] = 255;
             Log.i(TAG, "press " + k);
             ui.post(() -> {
                 // As a controller button (the game ties a player who joined with a controller to it and ignores the
                 // keyboard), and as the key, for a player on the keyboard. Held over several frames so the game sees it.
                 if (pad != null) NativeBridge.panelPad(pad[0], pad[1], pad[2]);
+                if (drop) NativeBridge.keyEvent(KeyEvent.KEYCODE_CTRL_LEFT, 1);
                 if (code != 0) NativeBridge.keyEvent(code, 1);
                 ui.postDelayed(() -> {
                     if (pad != null) NativeBridge.panelPad(0, 0, 0);
                     if (code != 0) NativeBridge.keyEvent(code, 0);
+                    if (drop) NativeBridge.keyEvent(KeyEvent.KEYCODE_CTRL_LEFT, 0);
                 }, 120);
             });
         }
@@ -323,6 +329,9 @@ final class DuoPanel extends Presentation {
 
         /** Which player to show (Jacob or Esau, co-op). */
         @JavascriptInterface public void player(int i) { NativeBridge.panelPlayer(i); }
+
+        /** To a room, touched on the map (its safe grid index). */
+        @JavascriptInterface public void go(int room) { Log.i(TAG, "go to " + room); NativeBridge.panelGo(room); }
 
         @JavascriptInterface public void log(String m) { Log.i(TAG, "page: " + m); }
 

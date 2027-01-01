@@ -2,7 +2,7 @@
 #define ANDROID_INPUT_H
 #include <stdint.h>
 
-/* Two input sources: 0 = on-screen touch controls, 1 = physical gamepad.
+/* Input sources: 0 = on-screen touch controls, 2 = the lower-screen panel; the pads go apart, each in its place.
  * Sticks are in XInput orientation (X right positive, Y up positive),
  * buttons use the XInput wButtons bit layout the game's xinput shim reads:
  *   dpad up/down/left/right 0x1 0x2 0x4 0x8, start 0x10, back 0x20,
@@ -10,6 +10,14 @@
  * lt/rt are 0..255. */
 void android_input_set(int src, int lx, int ly, int rx, int ry,
                        int buttons, int lt, int rt);
+/* TboiDroid Duo: the pad in one of the game's four places (Pads.java), which of them have one (a bit each), and the place the touch
+ * controls and the panel go with: that of whoever holds this device. With ALL, every place reads everything there is, as one: online there
+ * is one player for each device, and the number the game gives them is not that of any pad. */
+#define ANDROID_INPUT_ALL 4
+void android_input_pad(int place, int lx, int ly, int rx, int ry, int buttons, int lt, int rt);
+void android_input_there(int places);
+void android_input_front(int place);
+int android_input_front_now(void);
 void android_input_keycode(int keycode, int down);
 void android_input_text(const char *line);                    /* typed for the player, a key at a time */
 void android_input_pump(void);

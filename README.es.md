@@ -121,6 +121,8 @@ se abre para volver a él.
 
 ### Jugar con otros
 
+- **En la misma consola:** en el menú de inicio, *Jugar con otros*, activad *Aquí, en esta consola* y conectad un mando por jugador. Uno
+  empieza la partida y los demás entran con Start. Uno de vosotros puede usar el táctil.
 - **Cerca:** conectaos a la misma wifi, o a la que comparta uno de vosotros. Uno entra en *Online*, *Public match* y crea una sala; a
   los demás les sale en la lista.
 - **Lejos:** en el menú de inicio, *Jugar con otros*, activa *Amigos lejanos* y mándale tu código a tu amigo; añade también

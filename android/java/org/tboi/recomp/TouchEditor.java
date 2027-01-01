@@ -30,7 +30,7 @@ import android.widget.TextView;
  */
 public final class TouchEditor extends Activity {
     private static final int CHALK = 0xFFF6EDE4, DUST = 0xFFC3AFC1, LIGHT = 0xFFFFE2B0, KEY = 0xFF4A3850, SHELL = 0xFFE8705A;
-    private static final int[] NAMES = { R.string.tc_move, R.string.tc_fire, R.string.tc_active, R.string.tc_bomb, R.string.tc_pocket, R.string.tc_drop, R.string.tc_map, R.string.tc_pause, R.string.tc_restart };
+    private static final int[] NAMES = { R.string.tc_move, R.string.tc_fire, R.string.tc_active, R.string.tc_bomb, R.string.tc_pocket, R.string.tc_drop, R.string.tc_map, R.string.tc_pause, R.string.tc_restart, R.string.tc_esau_active, R.string.tc_esau_pocket };
 
     private Board board;
     private TextView name, show;
@@ -183,6 +183,7 @@ public final class TouchEditor extends Activity {
         Board() {
             super(TouchEditor.this);
             sample.active = 105; sample.charge = 6; sample.pocket = 1; sample.pocketKind = 1; sample.bombs = 3;      // the D6, the Fool
+            sample.esau = new TouchSkin.Held(); sample.esau.active = 45; sample.esau.charge = 4; sample.esau.pocket = 2; sample.esau.pocketKind = 1;      // Yum Heart, the Magician
         }
         @Override public WindowInsets onApplyWindowInsets(WindowInsets in) {
             android.view.DisplayCutout cut = in.getDisplayCutout();

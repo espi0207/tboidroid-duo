@@ -10,14 +10,17 @@ import android.content.SharedPreferences;
  * screen. What the player moves (TouchEditor) is kept as fractions of the screen; the rest follows the usual places.
  */
 final class TouchLayout {
-    static final int MOVE = 0, FIRE = 1, ACTIVE = 2, BOMB = 3, POCKET = 4, DROP = 5, MAP = 6, PAUSE = 7, RESTART = 8, N = 9;
+    static final int MOVE = 0, FIRE = 1, ACTIVE = 2, BOMB = 3, POCKET = 4, DROP = 5, MAP = 6, PAUSE = 7, RESTART = 8, ESAU_ACTIVE = 9, ESAU_POCKET = 10, N = 11;
     static final String PREF_PLACES = "touch_places", PREF_ALPHA = "touch_alpha", PREF_FIXED = "touch_fixed", PREF_BUZZ = "touch_buzz";
 
-    /** From the bottom corner of its side (the top middle for the last three) to the centre, and the radius; in dp. */
+    /** From the bottom corner of its side (the top middle for the map, the pause and starting again) to the centre, and the radius; in dp. */
     private static final float[][] USUAL = {
             { 104, 100, 54 }, { 106, 102, 58 },
             { 208, 66, 31 }, { 190, 142, 28 }, { 271, 52, 27 }, { 325, 45, 22 },         // over the bottom wall, where nobody walks, and clear of the doors
-            { 0, 27, 19 }, { 48, 27, 19 }, { 96, 27, 19 } };
+            { 0, 27, 19 }, { 48, 27, 19 }, { 96, 27, 19 },
+            { 259, 119, 27 }, { 319, 99, 24 } };                                              // with Jacob, what Esau has: above what it is beside
+
+    private static boolean top(int i) { return i >= MAP && i <= RESTART; }
 
     final float[] x = new float[N], y = new float[N], r = new float[N], scale = new float[N];
     final boolean[] off = new boolean[N];
@@ -47,7 +50,7 @@ final class TouchLayout {
         for (int i = 0; i < N; i++) {
             float[] u = USUAL[i];
             r[i] = u[2] * dp; scale[i] = 1; off[i] = false; moved[i] = false;
-            if (i >= MAP) { x[i] = w * 0.5f + (52 + u[0]) * dp; y[i] = u[1] * dp; }
+            if (top(i)) { x[i] = w * 0.5f + (52 + u[0]) * dp; y[i] = u[1] * dp; }
             else { x[i] = i == MOVE ? left + u[0] * dp : w - right - u[0] * dp; y[i] = h - u[1] * dp; }
         }
     }

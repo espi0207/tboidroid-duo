@@ -43,6 +43,19 @@ final class PadButtonsTest {
         }
         is("the other accepts", PadButtons.app(right, false, B), 23); is("the other goes back", PadButtons.app(right, false, A), 4);
         is("as Android has them", PadButtons.app(bottom, false, A), A); is("as Android has them", PadButtons.app(bottom, false, B), B);
+        // a Nintendo pad: by letters on some Androids, by place on others; once turned, both are the same
+        int[] scans = { 304, 305, 307, 308 }, letter = { B, A, X, Y }, place = { A, B, Y, X };
+        for (int i = 0; i < 4; i++) {
+            boolean l = PadButtons.letters(0x057e, scans[i], letter[i]), p = PadButtons.letters(0x057e, scans[i], place[i]);
+            is("Nintendo by letter " + scans[i], l, true); is("Nintendo by place " + scans[i], p, false);
+            is("shoots to its side " + scans[i], PadButtons.play(l, letter[i]), place[i]); is("and so does the other " + scans[i], PadButtons.play(p, place[i]), place[i]);
+            is("an Xbox one is not " + scans[i], PadButtons.letters(0x045e, scans[i], letter[i]), false);
+            for (int choice : new int[] { right, bottom })
+                is("the menus too " + scans[i], PadButtons.says(choice, l, letter[i]), PadButtons.says(choice, p, place[i]));
+        }
+        for (String s : new String[] { "Nintendo Switch Pro Controller", "Pro Controller", "Joy-Con (L)", "Nintendo Switch Right Joy-Con" }) is(s, PadButtons.nintendo(s), true);
+        for (String s : new String[] { "Microsoft X-Box 360 pad", "Odin Controller", "Wireless Controller", "", null }) is("not Nintendo's: " + s, PadButtons.nintendo(s), false);
+        is("its cross is as it is", PadButtons.letters(0x057e, 544, 19), false);
         // the arrows of a keyboard are not the cross of a pad, though Android calls them the same
         int keys = 0x101, pad = 0x501, stick = 0x1000511;                                   // InputDevice.SOURCE_*: keyboard, with gamepad, with joystick too
         for (int k = 19; k <= 22; k++) {

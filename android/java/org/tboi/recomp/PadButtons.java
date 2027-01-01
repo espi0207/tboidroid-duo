@@ -40,6 +40,17 @@ final class PadButtons {
     /** Whether a pad has its A on the right. The setting of AYN's consoles is of their own pad: one plugged into them is as Xbox's. */
     static boolean aOnRight(boolean setting, String name, boolean ownHere) { return setting && (own(name) || !ownHere); }
 
+    /**
+     * A key of a Nintendo pad named by its letter. Some Androids (the Thor's) do so, with A on the right, and others already give it by its
+     * place, as an Xbox pad's: what Linux calls the button (304 bottom, 305 right, 307 top, 308 left) tells which, key by key.
+     */
+    static boolean letters(int vendor, int scan, int code) {
+        return vendor == 0x057e && (scan == 304 && code == B || scan == 305 && code == A || scan == 307 && code == X || scan == 308 && code == Y);
+    }
+
+    /** By its name, a Nintendo pad. AYN's consoles give the copy they make of one (Pads.copy) with its letters, A on the right, whatever their setting. */
+    static boolean nintendo(String name) { return name != null && (name.startsWith("Nintendo") || name.startsWith("Pro Controller") || name.startsWith("Joy-Con")); }
+
     /** An arrow of a keyboard, which shoots: Android gives it the same number as the cross of a pad, which walks. letters: it has an alphabet; sources: InputDevice.getSources(). */
     static boolean arrow(int code, boolean letters, int sources) { return code >= 19 && code <= 22 && letters && (sources & 0x401) != 0x401 && (sources & 0x1000010) != 0x1000010; }
 

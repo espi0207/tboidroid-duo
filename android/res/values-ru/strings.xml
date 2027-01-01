@@ -8,6 +8,8 @@
     <string name="lang_help">Чтобы добавить язык, нажми «Импортировать файлы» в разделе «Приложение» и выбери папку игры из Steam.</string>
     <string name="row_panel">Второй экран</string>
     <string name="row_panel_help">Карта, предметы и боссы на другом экране.</string>
+    <string name="row_warp">Переход в комнаты с карты</string>
+    <string name="row_warp_help">Дважды коснись зачищенной комнаты на нижнем экране. Не работает в сетевой игре.</string>
     <string name="pad_accept">Кнопка подтверждения</string>
     <string name="pad_right">Справа</string>
     <string name="pad_bottom">Снизу</string>
@@ -122,6 +124,8 @@
     <string name="opening">Игра открывается…</string>
     <string name="opening_menu">Для меню коснись экрана или нажми кнопку</string>
     <string name="row_together">Играть вместе</string>
+    <string name="tog_here">Здесь, на этом устройстве</string>
+    <string name="tog_here_help">По игроку на каждый подключённый геймпад. Каждый входит кнопкой Start в начале забега.</string>
     <string name="tog_name">Твоё имя</string>
     <string name="tog_near">Подключитесь к одной сети Wi-Fi или к точке доступа одного из вас. В игре один заходит в Online, Public match и создаёт комнату; остальные увидят её в списке.</string>
     <string name="tog_same">Всем нужна одна и та же версия игры, и без модов, кроме Enhanced Boss Bars и External Item Descriptions: в сетевой игре они запрещены. Друг на ПК может присоединиться с TboiDroid Link — небольшим файлом, который кладут рядом с игрой: он есть на странице TboiDroid Duo.</string>
@@ -163,6 +167,8 @@
     <string name="tc_map">Карта</string>
     <string name="tc_pause">Пауза</string>
     <string name="tc_restart">Начать заново (удерживать)</string>
+    <string name="tc_esau_active">Предмет Исава</string>
+    <string name="tc_esau_pocket">Карта, руна или пилюля Исава</string>
     <string name="tc_hint">Перетащи любой элемент</string>
     <string name="tc_size">Размер</string>
     <string name="tc_alpha">Видимость</string>

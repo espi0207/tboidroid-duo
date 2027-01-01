@@ -66,7 +66,8 @@ public class ControlsView extends View {
     }
 
     /* Read-only run state from NativeBridge.readGameState. */
-    private final int[] stateBuf = new int[23], stateWas = new int[23];
+    private final int[] stateBuf = new int[32], stateWas = new int[32];
+    private static final int TITLE = 1;
     private static final int ONLINE = 19;       // the game's Online menu
     private int stInRun, stScreen = -1, stPause;
     private static final int OVER = 100;          /* for stPause: the page Isaac leaves behind, with Exit and Restart */
@@ -96,18 +97,45 @@ public class ControlsView extends View {
     private final float[] pStartX = new float[MAXP], pStartY = new float[MAXP];
     private final float[] pAnchorX = new float[MAXP], pAnchorY = new float[MAXP];
     private final boolean[] pMoved = new boolean[MAXP];
-    private final ThumbStick walk = new ThumbStick(false), shoot = new ThumbStick(true);
+    private final WalkHand hand = new WalkHand();
+    private final ThumbStick walk = hand.stick, shoot = new ThumbStick(true);
     private float padX, padY;                     /* where the shooting pad is drawn while a thumb is on it */
     private final int[] btnFingers = new int[TouchLayout.N];
     private final boolean[] btnDown = new boolean[TouchLayout.N];
     private final long[] btnSince = new long[TouchLayout.N];
     private static final long SEEN_MS = 70L;      /* the game looks 30 times a second: a quick tap lasts at least this */
+    private static final long TAP_MS = 220;
     private int letterBits;
-    private boolean quitSent;
 
     /* gamepad state (source 1) */
-    private final PadHeld held = new PadHeld();
-    private int padLx, padLy, padRx, padRy;
+    private Pads pads = new Pads(false);
+
+    /** each: every pad is a player, and not all of them Isaac (issue #21). Before the first key. */
+    void setPads(boolean each) {
+        pads = new Pads(each);
+        for (int id : InputDevice.getDeviceIds()) padCame(id);
+    }
+    private int padCame(int id) {
+        InputDevice d = InputDevice.getDevice(id);
+        if (d == null || d.isVirtual() || (d.getSources() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+                && (d.getSources() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return 0;
+        String name = d.getName();
+        int p = Pads.copy(name, d.getVendorId(), d.getProductId()) ? pads.copied(id, name, SystemClock.uptimeMillis())
+                : pads.came(id, d.getDescriptor(), Pads.ours(name, d.isExternal()), name);
+        NativeBridge.padsThere(pads.there());
+        if (pads.each) android.util.Log.i("IsaacRecomp", "[pad] " + id + " " + name + ": place " + p);
+        return p;
+    }
+    private final android.hardware.input.InputManager.InputDeviceListener plugged = new android.hardware.input.InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int id) { padCame(id); }
+        @Override public void onInputDeviceChanged(int id) { padCame(id); }
+        @Override public void onInputDeviceRemoved(int id) {
+            int p = pads.went(id, SystemClock.uptimeMillis());
+            if (p < 0) return;
+            pushPad(p);
+            handler.postDelayed(new Runnable() { @Override public void run() { NativeBridge.padsThere(pads.there()); } }, 400);      // it may be a copy that changes hands
+        }
+    };
 
     /* menu key sequence queue (direct tap -> key steps) */
     private final java.util.ArrayDeque<Integer> keyQueue = new java.util.ArrayDeque<Integer>();
@@ -151,8 +179,8 @@ public class ControlsView extends View {
         pushTouch();
         places = TouchLayout.load(getContext(), w, h, insetL, insetR);
         float dp = places.dp, kw = places.scale[TouchLayout.MOVE], ks = places.scale[TouchLayout.FIRE];
-        if (places.fixed) { walk.size(places.r[TouchLayout.MOVE] * 0.95f, 8 * dp, true); shoot.size(places.r[TouchLayout.FIRE], places.r[TouchLayout.FIRE] * 0.2f, true); }
-        else { walk.size(38 * dp * kw, 6 * dp, false); shoot.size(30 * dp * ks, 9 * dp, false); }
+        if (places.fixed) { hand.size(places.r[TouchLayout.MOVE] * 0.95f, 8 * dp, true); shoot.size(places.r[TouchLayout.FIRE], places.r[TouchLayout.FIRE] * 0.2f, true); }
+        else { hand.size(38 * dp * kw, 6 * dp, false); shoot.size(30 * dp * ks, 9 * dp, false); }
 
         letterR = 25 * dp;
         float cx = w - insetR - 92 * dp, cy = h - 88 * dp, off = 44 * dp;
@@ -192,6 +220,12 @@ public class ControlsView extends View {
         has.active = v[2]; has.charge = v[3]; has.active2 = v[5];
         has.pocketKind = v[7]; has.pocket = v[7] == 2 ? v[19] : v[6]; has.pocketCharge = v[20];
         has.bombs = v[12]; has.golden = v[13] != 0;
+        if (v[23] == 0) has.esau = null;
+        else {
+            if (has.esau == null) has.esau = new TouchSkin.Held();
+            has.esau.active = v[24]; has.esau.charge = v[25]; has.esau.active2 = v[26];
+            has.esau.pocketKind = v[28]; has.esau.pocket = v[28] == 2 ? v[29] : v[27]; has.esau.pocketCharge = v[30];
+        }
         if (run || screen) Log.i("IsaacRecomp", "[touch] run=" + stInRun + " screen=" + stScreen);
         if (screen && stScreen == ONLINE) Together.askLatest(getContext());
         if (run || pause) { clearTouch(); pushTouch(); }
@@ -253,22 +287,26 @@ public class ControlsView extends View {
         pRole[i] = ROLE_MENU;
     }
 
-    /** Gives finger i the stick of its half of the screen. A new thumb takes it from the one that was there. */
+    /** Gives finger i the stick of its half of the screen. Shooting, a new thumb takes it from the one that was there. */
     private void takeStick(int i, float x, float y, boolean anew) {
         if (y < getHeight() * 0.16f) return;                                   /* up there is the game's own HUD */
         boolean walks = x < getWidth() * 0.5f != places.leftHanded();
-        ThumbStick s = walks ? walk : shoot;
-        if (s.on && !anew) return;
-        int role = walks ? ROLE_WALK : ROLE_SHOOT;
-        for (int k = 0; k < MAXP; k++) if (k != i && pRole[k] == role) pRole[k] = ROLE_FREE;
-        pRole[i] = role;
         int e = walks ? TouchLayout.MOVE : TouchLayout.FIRE;
+        boolean on = Math.hypot(x - places.x[e], y - places.y[e]) <= places.r[e] * 1.25f;
         /* on the pad itself, the side it lands on is shot at once; a walk starts from where the thumb is */
-        boolean here = places.fixed || !walks && Math.hypot(x - places.x[e], y - places.y[e]) <= places.r[e] * 1.25f;
+        boolean here = places.fixed || !walks && on;
         float ox = here ? places.x[e] : x, oy = here ? places.y[e] : y;
-        if (!walks) { padX = ox; padY = oy; }
-        s.down(ox, oy, x, y);
-        if (s.dir != ThumbStick.NONE) buzz(HapticFeedbackConstants.CLOCK_TICK);
+        if (walks) {                                                           /* which of the fingers there is the thumb: WalkHand */
+            pRole[i] = ROLE_WALK;
+            hand.down(pId[i], ox, oy, x, y, SystemClock.uptimeMillis(), places.fixed && on);
+            return;
+        }
+        if (shoot.on && !anew) return;
+        for (int k = 0; k < MAXP; k++) if (k != i && pRole[k] == ROLE_SHOOT) pRole[k] = ROLE_FREE;
+        pRole[i] = ROLE_SHOOT;
+        padX = ox; padY = oy;
+        shoot.down(ox, oy, x, y);
+        if (shoot.dir != ThumbStick.NONE) buzz(HapticFeedbackConstants.CLOCK_TICK);
     }
 
     private void pointerMove(int id, float x, float y) {
@@ -277,13 +315,14 @@ public class ControlsView extends View {
             /* a finger from before a pause or a new room: it goes on without having to be lifted */
             if (!playing() || (i = slotOf(-1)) < 0) return;
             pId[i] = id; pRole[i] = ROLE_FREE; pSwiped[i] = 0; pMoved[i] = false; pStartX[i] = pAnchorX[i] = x; pStartY[i] = pAnchorY[i] = y;
+            if (hand.goesOn(id, x, y, SystemClock.uptimeMillis())) pRole[i] = ROLE_WALK;
         }
         switch (pRole[i]) {
             case ROLE_FREE:
                 if (playing()) takeStick(i, x, y, false);
                 return;
             case ROLE_WALK:
-                walk.move(x, y);
+                hand.move(id, x, y);
                 return;
             case ROLE_SHOOT: {
                 int was = shoot.dir;
@@ -319,12 +358,12 @@ public class ControlsView extends View {
     }
 
     private void pointerUp(int id) {
+        hand.up(id, SystemClock.uptimeMillis());
         int i = slotOf(id);
         if (i < 0 || id < 0) return;
         int role = pRole[i];
         pId[i] = -1; pRole[i] = ROLE_FREE;
-        if (role == ROLE_WALK) walk.up();
-        else if (role == ROLE_SHOOT) shoot.up();
+        if (role == ROLE_SHOOT) shoot.up();
         else if (role == ROLE_BUTTON) release(pBtn[i]);
         else if (role == ROLE_LETTER) { final int bit = LETTER_BIT[pBtn[i]]; letterBits &= ~bit; pulse(bit, 0, 0); }
         else if (role == ROLE_MENU && pSwiped[i] == 0 && !pMoved[i]) menuTap(pStartX[i], pStartY[i]);
@@ -335,6 +374,7 @@ public class ControlsView extends View {
     private void press(int b) {
         btnFingers[b]++;
         btnSince[b] = SystemClock.uptimeMillis();
+        if (has.esau != null) handler.postDelayed(this::pushTouch, TAP_MS);
         if (!btnDown[b]) { btnDown[b] = true; if (b == TouchLayout.RESTART) NativeBridge.keyEvent(KeyEvent.KEYCODE_R, 1); }
         buzz(HapticFeedbackConstants.KEYBOARD_TAP);
     }
@@ -364,7 +404,7 @@ public class ControlsView extends View {
         if (padMode && action == MotionEvent.ACTION_DOWN) padMode = false;
         if (action == MotionEvent.ACTION_DOWN) keyboard = false;
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(ev);          /* as they come, not once a frame */
+            if (action == MotionEvent.ACTION_DOWN) { hand.forget(); requestUnbufferedDispatch(ev); }          /* as they come, not once a frame */
             int idx = ev.getActionIndex();
             pointerDown(ev.getPointerId(idx), ev.getX(idx), ev.getY(idx));
         } else if (action == MotionEvent.ACTION_MOVE) {
@@ -386,11 +426,22 @@ public class ControlsView extends View {
         return true;
     }
 
+    /** Down, and not for long: what goes with RT is a tap however long the finger stays, for RT held drops what they carry. */
+    private boolean tapped(int b) { return btnDown[b] && SystemClock.uptimeMillis() - btnSince[b] < TAP_MS; }
+
     private void pushTouch() {
         int mask = letterBits | tapBits, lt = tapLt, rt = tapRt;
         if (btnDown[TouchLayout.ACTIVE]) lt = 255;                 /* the game's own layout: LT the item, RB the pocket, */
         if (btnDown[TouchLayout.DROP]) rt = 255;                   /* LB a bomb, RT to drop, Select the map */
-        if (btnDown[TouchLayout.POCKET]) mask |= BTN_R1;
+        if (has.esau == null) { if (btnDown[TouchLayout.POCKET]) mask |= BTN_R1; }
+        else {
+            /* Jacob's item is LT and Esau's card RT + RB, always. Jacob's card and Esau's item are RB and RT + LT, or the other way
+             * round with the game's "classic" controls. */
+            boolean classic = stateBuf[31] == 0, rb = classic ? btnDown[TouchLayout.ESAU_ACTIVE] : btnDown[TouchLayout.POCKET];
+            if (rb) mask |= BTN_R1;
+            if (tapped(classic ? TouchLayout.POCKET : TouchLayout.ESAU_ACTIVE)) { rt = 255; lt = 255; }
+            if (tapped(TouchLayout.ESAU_POCKET)) { rt = 255; mask |= BTN_R1; }
+        }
         if (btnDown[TouchLayout.BOMB]) mask |= BTN_L1;
         if (btnDown[TouchLayout.MAP]) mask |= BTN_SELECT;
         if (btnDown[TouchLayout.PAUSE]) mask |= BTN_START;
@@ -402,20 +453,20 @@ public class ControlsView extends View {
     private static int axis(float v) { return v == 0 ? 0 : Math.round(Math.signum(v) * (0.2f + 0.8f * Math.abs(v)) * 32767); }
 
     /* Start and Select together, on a controller; two fingers landing on the map and the pause are not that. */
-    private void checkQuit(int mask) {
+    private void checkQuit(Pads.One one, int mask) {
         boolean combo = (mask & (BTN_START | BTN_SELECT)) == (BTN_START | BTN_SELECT);
-        if (combo && !quitSent) {
-            quitSent = true;
+        if (combo && !one.quitSent) {
+            one.quitSent = true;
             NativeBridge.requestQuit();
         } else if (!combo) {
-            quitSent = false;
+            one.quitSent = false;
         }
     }
 
     private void clearTouch() {
         for (int i = 0; i < MAXP; i++) { pId[i] = -1; pRole[i] = ROLE_FREE; }
         for (int b = 0; b < TouchLayout.N; b++) { btnFingers[b] = 0; letGo(b); }
-        walk.up();
+        hand.pause();
         shoot.up();
         letterBits = 0;
     }
@@ -706,11 +757,18 @@ public class ControlsView extends View {
         }
     }
 
-    private void pushPad() {
-        int buttons = held.buttons();
-        NativeBridge.setPad(padLx, padLy, padRx, padRy, buttons, held.lt(), held.rt());
-        checkQuit(buttons);
+    private void pushPad(int place) {
+        Pads.One o = pads.at(place);
+        int buttons = o.held.buttons();
+        NativeBridge.setPad(place, o.lx, o.ly, o.rx, o.ry, buttons, o.held.lt(), o.held.rt());
+        checkQuit(o, buttons);
     }
+
+    /** In a run, a pad that is nobody's: it is choosing who to be, and there its buttons are those of a menu. */
+    private boolean joining(int place) { return pads.each && (NativeBridge.padsPlaying() >> place & 1) == 0; }
+
+    /** Somebody else's pad does not put away the buttons of who plays on the glass. */
+    private void usePad(int place) { int front = NativeBridge.frontPad(); if (stInRun == 0 || place == front || front == Pads.MAX) usePad(); }       // MAX: online, all of them
 
     public boolean handleKey(KeyEvent e) {
         int code = e.getKeyCode();
@@ -721,13 +779,15 @@ public class ControlsView extends View {
         boolean down = action == KeyEvent.ACTION_DOWN;
         if (down && code >= KeyEvent.KEYCODE_BUTTON_A && code <= KeyEvent.KEYCODE_BUTTON_Z && e.getRepeatCount() == 0) pollState();     /* playing or in a menu: as of now */
         InputDevice from = e.getDevice();
+        int place = pads.of(e.getDeviceId());
         boolean letters = from != null && !from.isVirtual() && from.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
-        int b = letters && PadButtons.arrow(code, true, from.getSources()) ? 0 : padKeyBit(MenuPad.key(e, playing()));
-        if (down && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) usePad();
+        int b = letters && PadButtons.arrow(code, true, from.getSources()) ? 0 : padKeyBit(MenuPad.key(e, playing() && !joining(place)));
+        if (down && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) usePad(place);
         if (down) keyboard = b == 0 && letters;
+        if (b == BTN_START && stInRun == 0 && stScreen <= TITLE) b = BTN_A;      /* the introduction and "Press start": the game only takes the one that accepts */
         if (b != 0) {
-            if (!down || e.getRepeatCount() == 0) held.key(code, b, down);
-            pushPad();
+            if (!down || e.getRepeatCount() == 0) pads.at(place).held.key(code, b, down);
+            pushPad(place);
             return true;
         }
         NativeBridge.keyEvent(code, down ? 1 : 0);
@@ -737,6 +797,7 @@ public class ControlsView extends View {
     public boolean handleMotion(MotionEvent e) {
         if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK)
             return false;
+        int place = pads.of(e.getDeviceId());
         float x = e.getAxisValue(MotionEvent.AXIS_X);
         float y = e.getAxisValue(MotionEvent.AXIS_Y);
         float ax = e.getAxisValue(MotionEvent.AXIS_Z);
@@ -747,14 +808,15 @@ public class ControlsView extends View {
         }
         if (Math.abs(x) > 0.5f || Math.abs(y) > 0.5f || Math.abs(ax) > 0.5f || Math.abs(ay) > 0.5f
                 || Math.abs(e.getAxisValue(MotionEvent.AXIS_HAT_X)) > 0.5f
-                || Math.abs(e.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f) usePad();
-        padLx = (int) (clamp(x) * 32767f);
-        padLy = (int) (-clamp(y) * 32767f);
-        padRx = (int) (clamp(ax) * 32767f);
-        padRy = (int) (-clamp(ay) * 32767f);
-        held.axes(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                || Math.abs(e.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f) usePad(place);
+        Pads.One o = pads.at(place);
+        o.lx = (int) (clamp(x) * 32767f);
+        o.ly = (int) (-clamp(y) * 32767f);
+        o.rx = (int) (clamp(ax) * 32767f);
+        o.ry = (int) (-clamp(ay) * 32767f);
+        o.held.axes(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y),
                 e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_RTRIGGER));
-        pushPad();
+        pushPad(place);
         return true;
     }
 
@@ -766,10 +828,9 @@ public class ControlsView extends View {
         handler.removeCallbacks(queueStep);
         clearTouch();
         tapBits = tapLt = tapRt = 0;
-        held.clear();
-        padLx = padLy = padRx = padRy = 0;
+        pads.clear();
         NativeBridge.setTouch(0, 0, 0, 0, 0, 0, 0);
-        NativeBridge.setPad(0, 0, 0, 0, 0, 0, 0);
+        for (int p = 0; p < Pads.MAX; p++) NativeBridge.setPad(p, 0, 0, 0, 0, 0, 0, 0);
         invalidate();
     }
 
@@ -793,12 +854,14 @@ public class ControlsView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        getContext().getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(plugged, handler);
         handler.removeCallbacks(statePoll);
         handler.post(statePoll);
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        getContext().getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener(plugged);
         handler.removeCallbacks(statePoll);
         handler.removeCallbacks(queueStep);
         keyQueue.clear();

@@ -25,8 +25,11 @@ typedef struct {
     uint8_t lt, rt;
 } in_src;
 
-/* 0 = on-screen touch controls, 1 = physical pad, 2 = Isaac Duo's lower-screen panel (buttons only) */
+/* 0 = on-screen touch controls, 2 = Isaac Duo's lower-screen panel (buttons only) */
 static in_src g_src[3];
+/* TboiDroid Duo: the pads, each in its place (issue #21). The first place is this device's, and always there. */
+static in_src g_pad[4];
+static int g_there = 1, g_front;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int16_t clamp16(int v) {
@@ -41,18 +44,46 @@ static uint8_t clamp8(int v) {
     return (uint8_t)v;
 }
 
+static void put(in_src *to, int lx, int ly, int rx, int ry, int buttons, int lt, int rt) {
+    pthread_mutex_lock(&g_lock);
+    to->lx = clamp16(lx);
+    to->ly = clamp16(ly);
+    to->rx = clamp16(rx);
+    to->ry = clamp16(ry);
+    to->buttons = (uint16_t)(buttons & 0xffff);
+    to->lt = clamp8(lt);
+    to->rt = clamp8(rt);
+    pthread_mutex_unlock(&g_lock);
+}
+
 void android_input_set(int src, int lx, int ly, int rx, int ry,
                        int buttons, int lt, int rt) {
     if (src < 0 || src > 2) return;
+    put(&g_src[src], lx, ly, rx, ry, buttons, lt, rt);
+}
+
+void android_input_pad(int place, int lx, int ly, int rx, int ry, int buttons, int lt, int rt) {
+    if (place >= 0 && place < 4) put(&g_pad[place], lx, ly, rx, ry, buttons, lt, rt);
+}
+
+void android_input_there(int places) {
     pthread_mutex_lock(&g_lock);
-    g_src[src].lx = clamp16(lx);
-    g_src[src].ly = clamp16(ly);
-    g_src[src].rx = clamp16(rx);
-    g_src[src].ry = clamp16(ry);
-    g_src[src].buttons = (uint16_t)(buttons & 0xffff);
-    g_src[src].lt = clamp8(lt);
-    g_src[src].rt = clamp8(rt);
+    g_there = (places & 15) | 1;
     pthread_mutex_unlock(&g_lock);
+}
+
+/* One that is not there would leave the glass without anybody: the first. */
+void android_input_front(int place) {
+    pthread_mutex_lock(&g_lock);
+    g_front = place == ANDROID_INPUT_ALL || (place > 0 && place < 4 && (g_there >> place & 1)) ? place : 0;
+    pthread_mutex_unlock(&g_lock);
+}
+
+int android_input_front_now(void) {
+    pthread_mutex_lock(&g_lock);
+    int p = g_front;
+    pthread_mutex_unlock(&g_lock);
+    return p;
 }
 
 /* The game's poll path asks for the XInput packet; pack the combination. */
@@ -72,12 +103,21 @@ static int16_t pick(int16_t a, int16_t b) {
 }
 
 int isaac_native_pad_state(int slot, uint8_t *out) {
-    if (slot != 0) return 0;
     in_src s0, s1, s2;
+    memset(&s0, 0, sizeof s0);
+    memset(&s2, 0, sizeof s2);
     pthread_mutex_lock(&g_lock);
-    s0 = g_src[0];
-    s1 = g_src[1];
-    s2 = g_src[2];
+    if (slot < 0 || slot > 3 || !(g_there >> slot & 1)) { pthread_mutex_unlock(&g_lock); return 0; }
+    s1 = g_pad[slot];
+    if (g_front == ANDROID_INPUT_ALL)
+        for (int p = 0; p < 4; ++p) {
+            const in_src *o = &g_pad[p];
+            s1.buttons |= o->buttons;
+            s1.lx = pick(s1.lx, o->lx); s1.ly = pick(s1.ly, o->ly); s1.rx = pick(s1.rx, o->rx); s1.ry = pick(s1.ry, o->ry);
+            if (o->lt > s1.lt) s1.lt = o->lt;
+            if (o->rt > s1.rt) s1.rt = o->rt;
+        }
+    if (slot == g_front || g_front == ANDROID_INPUT_ALL || (slot == 0 && !(g_there >> g_front & 1))) { s0 = g_src[0]; s2 = g_src[2]; }
     pthread_mutex_unlock(&g_lock);
 
     uint16_t w = (uint16_t)(s0.buttons | s1.buttons | s2.buttons);

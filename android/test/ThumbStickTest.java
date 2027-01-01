@@ -43,7 +43,8 @@ public final class ThumbStickTest {
         s.move(90, 0); is("all the way runs", s.x == 1);
         s.move((float) Math.cos(Math.toRadians(20)) * 90, (float) -Math.sin(Math.toRadians(20)) * 90); is("20 degrees is 20 degrees", Math.abs(Math.toDegrees(Math.atan2(s.y, s.x)) - 20) < .5);
         s.move((float) Math.cos(Math.toRadians(5)) * 90, (float) -Math.sin(Math.toRadians(5)) * 90); is("5 degrees is straight", s.y == 0);
-        drag(s, 90, 0, 600, 0); drag(s, 600, 0, 440, 0); is("walking turns round too", s.x < -.5);
+        drag(s, 90, 0, 600, 0); drag(s, 600, 0, 480, 0); is("walking, easing off is not turning round", s.x >= 0);
+        drag(s, 480, 0, 380, 0); is("walking turns round too", s.x < -.5);
         for (int g = 0; g < 360; g++) { s = stick(false, true); s.down(0, 0, (float) Math.cos(Math.toRadians(g)) * 300, (float) Math.sin(Math.toRadians(g)) * 300); is("never over 1", Math.hypot(s.x, s.y) < 1.0001); }
         System.out.println((all - bad) + " of " + all + " right"); if (bad > 0) System.exit(1);
     }

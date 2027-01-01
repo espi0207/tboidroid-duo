@@ -38,7 +38,13 @@ final class MenuPad {
     static int shown() { return PadButtons.shown(choice, setting); }
     static boolean aOnRight() { return setting; }
 
-    private static boolean aOnRight(KeyEvent e) { InputDevice d = e.getDevice(); return PadButtons.aOnRight(setting, d == null ? null : d.getName(), ownHere); }
+    private static boolean aOnRight(KeyEvent e) {
+        InputDevice d = e.getDevice();
+        if (d == null) return PadButtons.aOnRight(setting, null, ownHere);
+        String name = d.getName();
+        return PadButtons.letters(d.getVendorId(), e.getScanCode(), e.getKeyCode())
+                || Pads.copy(name, d.getVendorId(), d.getProductId()) && PadButtons.nintendo(name) || PadButtons.aOnRight(setting, name, ownHere);
+    }
 
     /** What a key counts as for the game. */
     static int key(KeyEvent e, boolean playing) { return playing ? PadButtons.play(aOnRight(e), e.getKeyCode()) : PadButtons.menu(choice, aOnRight(e), e.getKeyCode()); }

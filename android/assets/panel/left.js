@@ -47,6 +47,8 @@ const Rooms = {
   shown: (r, here) => !!(r.flags & 7 || r.visited > 0 || here),
   /** Where a room is on the floor, 13 rooms wide: its cells, [column, row]. The mirror's world is drawn the other way round. */
   cells: (grid, shape, mirror) => shape.map(([x, y]) => { const c = grid % 13 + x; return [mirror ? 12 - c : c, Math.floor(grid / 13) + y]; }),
+  /** Whether touching it may go there (on: the option, and the room one is in allows it): seen, with nothing left in it to fight, and not a curse room. */
+  reachable: (r, here, on) => !!on && !here && r.visited > 0 && r.clear && r.type !== 10 && r.grid >= 0,
   /** A room's icon by its kind. The bosses' challenge room is the challenge room's subtype 1. */
   icon: (type, subtype, icons) => type === 11 && subtype === 1 ? 'IconBossAmbushRoom' : icons[type],
 };

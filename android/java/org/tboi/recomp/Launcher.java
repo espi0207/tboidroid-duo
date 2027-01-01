@@ -65,7 +65,7 @@ import java.util.Locale;
  */
 public final class Launcher extends Activity {
     static final String PREFS = "isaacduo";
-    static final String PREF_PANEL = "second_screen", PREF_SKIP = "skip_menu", PREF_SHARP = "sharp", PREF_FILL = "fill_screen",
+    static final String PREF_PANEL = "second_screen", PREF_WARP = "map_warp", PREF_EACH = "pad_each", PREF_SKIP = "skip_menu", PREF_SHARP = "sharp", PREF_FILL = "fill_screen",
             PREF_TOUCH = "touch_buttons", PREF_SAVE_LEAVE = "save_on_leave", PREF_PLAYED = "played_at";
     static final int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_NEVER = 2;
     /** The long-press shortcut "Options": always shows the menu. */
@@ -570,6 +570,8 @@ public final class Launcher extends Activity {
         if (DuoPanel.findSecondDisplay(this) != null) {
             p.addView(tag(toggle(getString(R.string.row_panel), getString(R.string.row_panel_help), prefs().getBoolean(PREF_PANEL, true), true, x -> keep(PREF_PANEL, x)), PANEL));
             p.addView(line());
+            p.addView(toggle(getString(R.string.row_warp), getString(R.string.row_warp_help), prefs().getBoolean(PREF_WARP, false), true, x -> keep(PREF_WARP, x)));
+            p.addView(line());
         }
         p.addView(door(STEAM, R.string.row_steam, getString(SteamAccount.in(this) ? R.string.row_steam_in : R.string.row_steam_help)));
         p.addView(line());
@@ -641,6 +643,8 @@ public final class Launcher extends Activity {
 
     private LinearLayout togetherPage() {
         LinearLayout p = subPage(R.string.row_together);
+        p.addView(toggle(getString(R.string.tog_here), getString(R.string.tog_here_help), prefs().getBoolean(PREF_EACH, false), true, x -> keep(PREF_EACH, x)));
+        p.addView(line());
         p.addView(row(getString(R.string.tog_name), null, value(Together.name(this)), v -> askName()));
         boolean far = Together.far(this);
         p.addView(toggle(getString(R.string.tog_far), getString(R.string.tog_far_help), far, true, on -> { Together.far(this, on); show(TOGETHER); focus(FAR); }, FAR));

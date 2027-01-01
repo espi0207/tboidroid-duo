@@ -253,6 +253,10 @@ DUO_HOST_PATCHES = {
         ("    cpu->EAX = (uint32_t)(rand() & 0x7FFF);   /* MSVC RAND_MAX is 0x7FFF */\n",
          "    extern uint32_t duo_rand_seed; duo_rand_seed = duo_rand_seed * 214013u + 2531011u; cpu->EAX = duo_rand_seed >> 16 & 0x7fffu;\n"),
         ("    srand(isaac_arg(cpu, 0));\n", "    { extern uint32_t duo_rand_seed; duo_rand_seed = isaac_arg(cpu, 0); }\n")],
+    # A pad that is unplugged: the game looks for them in one thread and reads them in another, both with the same list and no
+    # lock. Each of the two would take it off at once, and it hung. While the game still has it down (the device of each place,
+    # from 0xca4390) the one that looks is told that it is there, so that only the one that reads takes it off.
+    "host_shims_xinput.c": [("    (void)isaac_arg(cpu, 1);\n    if (!xi_poll(slot, st)) {", "    (void)isaac_arg(cpu, 1);\n    if (!xi_poll(slot, st) && !(slot < 4u && isaac_r32(0x00ca4390u + 4u * slot))) {")],
     "host_shims_fs.c": [("    fs_hash_rebuild();                        /* deletes are rare; keep the index exact */\n",
                          "    { static unsigned dead; if (++dead >= FS_HASH / 16u) { dead = 0; fs_hash_rebuild(); } }\n"),
         # a file whose bytes are somewhere else on the disk, read the first time the game asks for them (the mods);

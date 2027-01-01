@@ -8,6 +8,8 @@
     <string name="lang_help">Pour en ajouter une, utilise « Importer les fichiers » dans Application et choisis le dossier Steam du jeu.</string>
     <string name="row_panel">Second écran</string>
     <string name="row_panel_help">Carte, objets et boss sur l’autre écran.</string>
+    <string name="row_warp">Aller aux salles depuis la carte</string>
+    <string name="row_warp_help">Touche deux fois une salle nettoyée sur l’écran du bas. Pas en ligne.</string>
     <string name="pad_accept">Bouton pour valider</string>
     <string name="pad_right">Droite</string>
     <string name="pad_bottom">Bas</string>
@@ -122,6 +124,8 @@
     <string name="opening">Ouverture du jeu…</string>
     <string name="opening_menu">Touche l’écran ou appuie sur un bouton pour le menu</string>
     <string name="row_together">Jouer ensemble</string>
+    <string name="tog_here">Ici, sur cet appareil</string>
+    <string name="tog_here_help">Un joueur par manette connectée. Chacun rejoint avec Start au début d’une partie.</string>
     <string name="tog_name">Ton nom</string>
     <string name="tog_near">Connectez-vous au même wifi, ou au partage de connexion de l’un de vous. Dans le jeu, l’un va dans Online, Public match et crée un salon ; les autres le verront dans la liste.</string>
     <string name="tog_same">Il vous faut à tous la même version du jeu, et pas de mods, sauf Enhanced Boss Bars et External Item Descriptions : le jeu ne les permet pas en ligne. Un ami sur PC peut vous rejoindre avec TboiDroid Link, un petit fichier à mettre à côté de son jeu : il est sur la page de TboiDroid Duo.</string>
@@ -163,6 +167,8 @@
     <string name="tc_map">Carte</string>
     <string name="tc_pause">Pause</string>
     <string name="tc_restart">Recommencer (maintenir)</string>
+    <string name="tc_esau_active">Objet d\'Ésaü</string>
+    <string name="tc_esau_pocket">Carte, rune ou pilule d\'Ésaü</string>
     <string name="tc_hint">Fais glisser une commande</string>
     <string name="tc_size">Taille</string>
     <string name="tc_alpha">Visibilité</string>

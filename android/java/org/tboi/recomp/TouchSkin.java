@@ -30,9 +30,11 @@ final class TouchSkin {
     static final class Held {
         int active, charge, active2, pocket, pocketKind, pocketCharge, bombs;
         boolean golden;
+        /** With Jacob, what Esau has. */
+        Held esau;
     }
 
-    private static final int GLASS = 0x231829, CREAM = 0xF6EDE4, READY = 0x7BD65A, OVER = 0xFFD75A, WAIT = 0xC3AFC1;
+    private static final int GLASS = 0x231829, CREAM = 0xF6EDE4, READY = 0x7BD65A, OVER = 0xFFD75A, WAIT = 0xC3AFC1, ESAU = 0xE0685A;
     private static final String[] PILLS = { "", "Blue-Blue", "White-Blue", "Orange-Orange", "White-White", "Dots-Red", "Pink-Red", "Blue-Cadetblue",
             "Yellow-Orange", "Dots-White", "White-Azure", "Black-Yellow", "White-Black", "White-Yellow", "Gold-Gold" };
     private static final String[] GLYPH_MAP = { "....XXXX....", "....XXXX....", "....XXXX....", "............", "XXXX.XXXX.XX", "XXXX.XXXX.XX", "XXXX.XXXX.XX", "............", "....XXXX....", "....XXXX....", "....XXXX...." };
@@ -230,12 +232,17 @@ final class TouchSkin {
 
     /** Whether there is a button to show: no item, no button. */
     static boolean there(int i, Held s) {
+        if (i >= TouchLayout.ESAU_ACTIVE) return s.esau != null && there(i == TouchLayout.ESAU_ACTIVE ? TouchLayout.ACTIVE : TouchLayout.POCKET, s.esau);
         return i == TouchLayout.ACTIVE ? s.active > 0 : i != TouchLayout.POCKET || s.pocket > 0 || s.pocketKind == 2;
     }
 
     void button(Canvas c, TouchLayout t, int i, boolean down, Held s) {
         float x = t.x[i], y = t.y[i], r = t.r[i] * (down ? 0.94f : 1), a = t.alpha, dp = t.dp * t.scale[i];
-        disc(c, x, y, r, 2 * dp, i >= TouchLayout.DROP ? a * 0.8f : a, down);
+        disc(c, x, y, r, 2 * dp, i >= TouchLayout.DROP && i < TouchLayout.ESAU_ACTIVE ? a * 0.8f : a, down);
+        if (i >= TouchLayout.ESAU_ACTIVE) {                                    /* his are red, as he is */
+            p.setColor(tint(ESAU, a * 0.95f)); c.drawCircle(x, y, r + dp, p);
+            i = i == TouchLayout.ESAU_ACTIVE ? TouchLayout.ACTIVE : TouchLayout.POCKET; s = s.esau;
+        }
         switch (i) {
             case TouchLayout.ACTIVE: {
                 int max = full(s.active);

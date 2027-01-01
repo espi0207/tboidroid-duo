@@ -15,7 +15,7 @@ const Q = new URLSearchParams(location.search);      // laptop preview only (dev
 const host = window.DuoHost || {
   press() {}, buzz() {}, log(m) { console.log(m); }, lang() { return Q.get('lang') || 'en'; }, uptime() { return performance.now(); },
   player() {}, menu() { console.log('menu'); }, ask(w) { if (window.devAsk) window.devAsk(w); }, save() { return window.devSave || ''; },
-  running() { return false; },
+  running() { return false; }, go(i) { console.log('go ' + i); },
 };
 
 const cv = document.getElementById('c');
@@ -48,7 +48,7 @@ function parseSnap(t) {
   const G = out.G || [], S = out.S || [], C = out.C || [], Fl = out.F || [], B = out.B || [], R = out.R || [], K = out.K || [], D = out.D;
   return {
     seed: G[0] || '', time: n(G[1]), paused: G[2] === '1', difficulty: n(G[3]), ptype: n(G[4]), pname: G[5] || '', lang: G[6] || 'en',
-    players: n(G[7]) || 1, view: n(G[8]), own: n(G[9]),
+    players: n(G[7]) || 1, view: n(G[8]), own: n(G[9]), twin: n(G[10]), classic: G[11] === '1', warp: (out.W || [])[0] === '1',
     stats: S.slice(0, 6).map(n), deals: S.slice(6, 10).map(n),
     coins: n(C[0]), bombs: n(C[1]), keys: n(C[2]), goldKey: C[3] === '1' || C[3] === 'true', goldBomb: C[4] === '1' || C[4] === 'true',
     floor: { stage: n(Fl[0]), stype: n(Fl[1]), name: Fl[2] || '', curses: n(Fl[3]), room: n(Fl[5]), roomType: n(Fl[6]),
@@ -332,27 +332,27 @@ function turnPage(key) { if (turned.key === key) { turned.n++; host.buzz(8); dir
 /* ---- words of the panel's own (everything else is the game's text) --------------------------------- */
 
 const WORDS = {
-  en: { current: 'You are here', unexplored: 'Not explored', cleared: 'Cleared', none: 'Nothing yet', unknownPill: 'Unknown pill',
+  en: { current: 'You are here', go: 'Tap again to go', unexplored: 'Not explored', cleared: 'Cleared', none: 'Nothing yet', unknownPill: 'Unknown pill',
         file: 'File', tapAgain: 'Tap it again\nto use it', pause: 'Pause', items: 'Items', drop: 'Drop', erase: 'Erase',
         marks: 'Marks', tainted: 'Tainted', diary: 'Runs', options: 'Port options', left: 'Still to beat', allDone: 'Everything beaten',
         noRuns: 'Your runs will be written down here.', died: 'Died', won: 'Finished', quit: 'Left', secrets: 'Secrets', deaths: 'Deaths', streak: 'Best streak',
         lastRun: 'Last run', untainted: 'Normal characters', birthright: 'Birthright', locked: 'Not unlocked yet', hard: 'hard', normal: 'normal' },
-  es: { current: 'Estás aquí', unexplored: 'Sin explorar', cleared: 'Despejada', none: 'Nada aún', unknownPill: 'Píldora sin identificar',
+  es: { current: 'Estás aquí', go: 'Toca otra vez para ir', unexplored: 'Sin explorar', cleared: 'Despejada', none: 'Nada aún', unknownPill: 'Píldora sin identificar',
         file: 'Archivo', tapAgain: 'Tócalo otra vez\npara usarlo', pause: 'Pausa', items: 'Objetos', drop: 'Soltar', erase: 'Borrar',
         marks: 'Marcas', tainted: 'Mancillados', diary: 'Partidas', options: 'Opciones del port', left: 'Te falta vencer a', allDone: 'Lo has vencido todo',
         noRuns: 'Aquí se irán apuntando tus partidas.', died: 'Moriste', won: 'Terminada', quit: 'La dejaste', secrets: 'Secretos', deaths: 'Muertes', streak: 'Mejor racha',
         lastRun: 'Última partida', untainted: 'Normales', birthright: 'Derecho de nacimiento', locked: 'Aún sin desbloquear', hard: 'difícil', normal: 'normal' },
-  fr: { current: 'Tu es ici', unexplored: 'Inexplorée', cleared: 'Nettoyée', none: 'Rien encore', unknownPill: 'Pilule inconnue',
+  fr: { current: 'Tu es ici', go: 'Touche encore pour y aller', unexplored: 'Inexplorée', cleared: 'Nettoyée', none: 'Rien encore', unknownPill: 'Pilule inconnue',
         file: 'Fichier', tapAgain: 'Touche encore\npour utiliser', pause: 'Pause', items: 'Objets', drop: 'Lâcher', erase: 'Effacer',
         marks: 'Marques', tainted: 'Corrompus', diary: 'Parties', options: 'Options du port', left: 'Reste à vaincre', allDone: 'Tout est vaincu',
         noRuns: 'Tes parties seront notées ici.', died: 'Mort', won: 'Terminée', quit: 'Abandonnée', secrets: 'Secrets', deaths: 'Morts', streak: 'Meilleure série',
         lastRun: 'Dernière partie', untainted: 'Normaux', birthright: 'Droit d\u2019aînesse', locked: 'Pas encore débloqué', hard: 'difficile', normal: 'normal' },
-  de: { current: 'Du bist hier', unexplored: 'Unerforscht', cleared: 'Geräumt', none: 'Noch nichts', unknownPill: 'Unbekannte Pille',
+  de: { current: 'Du bist hier', go: 'Nochmal tippen: hingehen', unexplored: 'Unerforscht', cleared: 'Geräumt', none: 'Noch nichts', unknownPill: 'Unbekannte Pille',
         file: 'Datei', tapAgain: 'Nochmal tippen\nzum Benutzen', pause: 'Pause', items: 'Items', drop: 'Ablegen', erase: 'Löschen',
         marks: 'Marken', tainted: 'Verdorbene', diary: 'Läufe', options: 'Port-Optionen', left: 'Noch zu besiegen', allDone: 'Alles besiegt',
         noRuns: 'Hier stehen bald deine Läufe.', died: 'Gestorben', won: 'Geschafft', quit: 'Verlassen', secrets: 'Geheimnisse', deaths: 'Tode', streak: 'Beste Serie',
         lastRun: 'Letzter Lauf', untainted: 'Normale', birthright: 'Geburtsrecht', locked: 'Noch nicht frei', hard: 'schwer', normal: 'normal' },
-  ru: { current: 'Ты здесь', unexplored: 'Не исследовано', cleared: 'Зачищено', none: 'Пока ничего', unknownPill: 'Неизвестная пилюля',
+  ru: { current: 'Ты здесь', go: 'Коснись ещё раз: туда', unexplored: 'Не исследовано', cleared: 'Зачищено', none: 'Пока ничего', unknownPill: 'Неизвестная пилюля',
         file: 'Файл', tapAgain: 'Нажми ещё раз:\nиспользовать', pause: 'Пауза', items: 'Вещи', drop: 'Бросить', erase: 'Стереть',
         marks: 'Отметки', tainted: 'Порченые', diary: 'Забеги', options: 'Настройки порта', left: 'Осталось победить', allDone: 'Побеждены все',
         noRuns: 'Здесь будут записаны твои забеги.', died: 'Смерть', won: 'Пройден', quit: 'Брошен', secrets: 'Секреты', deaths: 'Смерти', streak: 'Лучшая серия',
@@ -417,8 +417,13 @@ function drawWall() {
 /* Things in hand. A tap does what the controller's button does (DuoHost.press -> the panel's own pad buttons). */
 let pressFx = null;        // {what, at}
 function use(what) {
-  if (snap && snap.view !== snap.own && what !== 'pause') return;      // the buttons are those of who holds the device
-  host.press(what);
+  const esau = snap && snap.twin === 2;
+  if (snap && snap.view !== snap.own && !esau && what !== 'pause') return;      // the buttons are those of who holds the device
+  // Jacob's item and Esau's card are always the same buttons; Jacob's card and Esau's item go by the game's own option
+  let key = what;
+  if (snap && snap.twin && what === 'pocket') key = esau ? 'drop+pocket' : snap.classic ? 'drop+active' : 'pocket';
+  if (esau && what === 'active') key = snap.classic ? 'pocket' : 'drop+active';
+  host.press(key);
   host.buzz(18);
   pressFx = { what, at: performance.now() };
   dirty = true;

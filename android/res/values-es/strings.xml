@@ -8,6 +8,8 @@
     <string name="lang_help">Para añadir uno, usa «Importar archivos» en Aplicación y elige la carpeta del juego en Steam.</string>
     <string name="row_panel">Segunda pantalla</string>
     <string name="row_panel_help">Mapa, objetos y jefes en la otra pantalla.</string>
+    <string name="row_warp">Ir a las salas desde el mapa</string>
+    <string name="row_warp_help">Toca dos veces una sala despejada en la pantalla de abajo. En línea no vale.</string>
     <string name="pad_accept">Botón de aceptar</string>
     <string name="pad_right">Derecha</string>
     <string name="pad_bottom">Abajo</string>
@@ -122,6 +124,8 @@
     <string name="opening">Abriendo el juego…</string>
     <string name="opening_menu">Toca la pantalla o pulsa un botón para ir al menú</string>
     <string name="row_together">Jugar con otros</string>
+    <string name="tog_here">Aquí, en esta consola</string>
+    <string name="tog_here_help">Un jugador por cada mando que conectes. Cada uno entra con Start al empezar una partida.</string>
     <string name="tog_name">Tu nombre</string>
     <string name="tog_near">Conectaos a la misma wifi, o a la que comparta uno de vosotros. En el juego, uno entra en Online, Public match y crea una sala; a los demás les saldrá en la lista.</string>
     <string name="tog_same">Todos necesitáis la misma versión del juego, y sin mods, salvo Enhanced Boss Bars y External Item Descriptions: el juego no los permite en línea. Un amigo que juegue en PC puede entrar con TboiDroid Link, un archivo pequeño que se pone junto a su juego: está en la página de TboiDroid Duo.</string>
@@ -163,6 +167,8 @@
     <string name="tc_map">Mapa</string>
     <string name="tc_pause">Pausa</string>
     <string name="tc_restart">Empezar de nuevo (mantener)</string>
+    <string name="tc_esau_active">Objeto de Esaú</string>
+    <string name="tc_esau_pocket">Carta, runa o píldora de Esaú</string>
     <string name="tc_hint">Arrastra cualquier control</string>
     <string name="tc_size">Tamaño</string>
     <string name="tc_alpha">Visibilidad</string>

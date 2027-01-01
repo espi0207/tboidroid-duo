@@ -32,9 +32,15 @@ public final class NativeBridge {
     public static native void setTouch(int lx, int ly, int rx, int ry,
                                       int buttons, int lt, int rt);
 
-    /** Physical gamepad state (source 1). */
-    public static native void setPad(int lx, int ly, int rx, int ry,
+    /** What a pad has pressed, in one of the game's four places (Pads). */
+    public static native void setPad(int place, int lx, int ly, int rx, int ry,
                                     int buttons, int lt, int rt);
+
+    /** The places that have a pad, a bit each; and the one the touch controls go with: of whoever holds this device. */
+    public static native void padsThere(int places);
+    public static native int frontPad();
+    /** And the ones of somebody who is playing. */
+    public static native int padsPlaying();
 
     /** Isaac Duo: the lower-screen panel is up (the top HUD then leaves coins, bombs and keys to it). */
     public static native void setPanelShown(boolean shown);
@@ -70,6 +76,9 @@ public final class NativeBridge {
 
     /** Isaac Duo: which player the lower screen shows (0 = the first). */
     public static native void panelPlayer(int index);
+    /** Whether touching a room on the panel's map goes to it, and the room touched (its safe grid index). The game has the last word (snapshot.lua). */
+    public static native void setMapWarp(boolean on);
+    public static native void panelGo(int room);
 
     /** Playing together (duo_net.h): where the player's number is kept and their name; what is going on; and, for friends who
      *  are far, who tells us our address outside, where they are and who wants to come in ("a.b.c.d:port ..."). */

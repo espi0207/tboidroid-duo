@@ -46,5 +46,10 @@ is('challenge rooms', [[11, 0], [11, 1], [5, 1], [4, 34]].map(a => c.Rooms.icon(
 // a room's cells on the 13 x 13 floor; in the mirror's world the map is the other way round, as in the game
 is('an L', c.Rooms.cells(84, [[1, 0], [0, 1], [1, 1]], false), [[7, 6], [6, 7], [7, 7]]);
 is('an L in the mirror', c.Rooms.cells(84, [[1, 0], [0, 1], [1, 1]], true), [[5, 6], [6, 7], [5, 7]]);
+const room = o => Object.assign({ grid: 84, type: 1, visited: 1, clear: true }, o);
+is('to a room already cleared', c.Rooms.reachable(room(), false, true), true);
+is('not with it off', c.Rooms.reachable(room(), false, false), false);
+is('not where one is', c.Rooms.reachable(room(), true, true), false);
+is('not where nobody has been, nor with enemies, nor a curse room, nor off the floor', [{ visited: 0 }, { clear: false }, { type: 10 }, { grid: -1 }].map(o => c.Rooms.reachable(room(o), false, true)), [false, false, false, false]);
 console.log(`panel_left_test: ${n} checks, ${bad} bad`);
 process.exit(bad ? 1 : 0);

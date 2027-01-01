@@ -6,7 +6,8 @@ package org.tboi.recomp;
  * TboiDroid Duo: a thumb on the glass, as a stick. No Android in here, so that it can be tried on its own (ThumbStickTest).
  *
  * The centre goes after the thumb: past `reach` it is dragged along, so turning round takes the same short way wherever the
- * thumb has ended up, and it never has to be lifted. A fixed stick keeps its centre where it is drawn.
+ * thumb has ended up, and it never has to be lifted. Walking, it is let out half as far again before the centre follows: a
+ * thumb that only relaxes is not turning round (issue #19). A fixed stick keeps its centre where it is drawn.
  *
  * To shoot (`shoot`) the game has four directions. The one held stays until the thumb is well inside another, so it does
  * not flicker on the diagonals; and crossing the middle keeps it, so going from one side to the other never lets go
@@ -42,9 +43,10 @@ final class ThumbStick {
         if (!on) return;
         float dx = px - cx, dy = py - cy;
         float d = (float) Math.hypot(dx, dy);
-        if (!fixed && d > reach) {
-            cx = px - dx / d * reach; cy = py - dy / d * reach;
-            dx = px - cx; dy = py - cy; d = reach;
+        float leash = shoot ? reach : reach * 1.5f;
+        if (!fixed && d > leash) {
+            cx = px - dx / d * leash; cy = py - dy / d * leash;
+            dx = px - cx; dy = py - cy; d = leash;
         }
         if (d <= dead) { if (!shoot || dir == NONE) { x = y = 0; } return; }
         double a = Math.atan2(-dy, dx);

@@ -101,6 +101,11 @@ static char g_panel_ask[16];               /* guarded by g_panel_lock */
 volatile int isaac_duo_panel_player = -1;          /* -1: who holds this device */
 extern volatile int isaac_duo_mine;                /* their controller, as the game numbers them (jit_dispatch.c) */
 
+/* Going to a room by touching it on the panel's map, if the player has it on (issue #20): the room, by its grid index, or -1.
+ * Never with others: it would be this device's game alone that moves. */
+volatile int isaac_duo_warp = 0, isaac_duo_go = -1;
+int duo_net_in_room(void);
+
 #define PANEL_EVERY 15
 #define PANEL_MAX   32768
 #define DUO_GUEST_LIMIT 0x4c100000u                /* as in android_jni.c */
@@ -230,7 +235,9 @@ void isaac_duo_panel_tick(void) {
     lua_pushnumber(L, game_call(0x00801f30u));
     duo_level_left(duo_rd, duo_rd(DUO_GAME_PTR), DUO_GUEST_LIMIT, left, sizeof left);
     lua_pushstring(L, left);
-    int rc = guarded_pcall(L, 7, 2);
+    const int go = __atomic_exchange_n(&isaac_duo_go, -1, __ATOMIC_RELAXED);
+    if (isaac_duo_warp && !duo_net_in_room()) lua_pushinteger(L, go); else lua_pushnil(L);
+    int rc = guarded_pcall(L, 8, 2);
     double ms = now_ms() - t0;
     size_t n = 0;
     const int at = rc == LUA_OK ? -2 : -1;             /* text and flags; or the error */

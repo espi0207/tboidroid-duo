@@ -143,13 +143,23 @@ Java_org_tboi_recomp_NativeBridge_setTouch(JNIEnv *env, jclass cls,
 }
 
 JNIEXPORT void JNICALL
-Java_org_tboi_recomp_NativeBridge_setPad(JNIEnv *env, jclass cls,
+Java_org_tboi_recomp_NativeBridge_setPad(JNIEnv *env, jclass cls, jint place,
                                          jint lx, jint ly, jint rx, jint ry,
                                          jint buttons, jint lt, jint rt) {
     (void)env; (void)cls;
-    android_input_set(1, (int)lx, (int)ly, (int)rx, (int)ry,
+    android_input_pad((int)place, (int)lx, (int)ly, (int)rx, (int)ry,
                       (int)buttons, (int)lt, (int)rt);
 }
+
+/* TboiDroid Duo: a player for each pad (Pads.java): which places have one, and the one the touch controls go with. */
+JNIEXPORT void JNICALL
+Java_org_tboi_recomp_NativeBridge_padsThere(JNIEnv *env, jclass cls, jint places) { (void)env; (void)cls; android_input_there((int)places); }
+/* And the ones of somebody who is playing, a bit each: another one is at most choosing who to be. */
+static volatile int g_playing;
+JNIEXPORT jint JNICALL
+Java_org_tboi_recomp_NativeBridge_padsPlaying(JNIEnv *env, jclass cls) { (void)env; (void)cls; return g_playing; }
+JNIEXPORT jint JNICALL
+Java_org_tboi_recomp_NativeBridge_frontPad(JNIEnv *env, jclass cls) { (void)env; (void)cls; return android_input_front_now(); }
 
 JNIEXPORT void JNICALL
 Java_org_tboi_recomp_NativeBridge_keyEvent(JNIEnv *env, jclass cls, jint keycode, jint down) {
@@ -221,6 +231,18 @@ Java_org_tboi_recomp_NativeBridge_panelPlayer(JNIEnv *env, jclass cls, jint inde
     isaac_duo_panel_player = (int)index;
 }
 
+extern volatile int isaac_duo_warp, isaac_duo_go;
+JNIEXPORT void JNICALL
+Java_org_tboi_recomp_NativeBridge_setMapWarp(JNIEnv *env, jclass cls, jboolean on) {
+    (void)env; (void)cls;
+    isaac_duo_warp = on ? 1 : 0;
+}
+JNIEXPORT void JNICALL
+Java_org_tboi_recomp_NativeBridge_panelGo(JNIEnv *env, jclass cls, jint room) {
+    (void)env; (void)cls;
+    isaac_duo_go = room >= 0 && room < 13 * 13 ? (int)room : -1;
+}
+
 extern volatile int isaac_duo_hide_pickups;
 JNIEXPORT void JNICALL
 Java_org_tboi_recomp_NativeBridge_setPanelShown(JNIEnv *env, jclass cls, jboolean shown) {
@@ -247,6 +269,7 @@ Java_org_tboi_recomp_NativeBridge_requestQuit(JNIEnv *env, jclass cls) {
  *     max charges +0x1c (0x005c5cee copies ItemConfig item+0x74 there)
  *   PocketItem[4] Player+0x17a0, stride 0x08: id +0, kind +4
  *   Trinket[2] Player+0x16c0 (0x005c432a / 0x005c4759)
+ *   JacobEsauControls Manager+0x2a6a4 (the getter Lua uses, 0x008a0ee0): 0 classic, 1 better
  *   Bombs Player+0x1364 (0x00430c32); golden bomb byte Player+0x1361
  */
 extern uint8_t *recomp_mem_base;
@@ -256,7 +279,9 @@ extern volatile int isaac_duo_mine;           /* the controller of who holds thi
 #define ANDROID_GAME_PAUSE    0x23a7cu        /* TboiDroid Duo: 0 playing, 1 the pause menu, more inside it; its cursor 8 bytes later */
 #define ANDROID_GAME_OVER     0x1d520u        /* TboiDroid Duo: 2 with the last page of the diary on screen (exit, start again), 0 if not */
 #define ANDROID_MGR_PTR       0x00c9b194u
+#define ANDROID_MGR_TWINS     0x2a6a4u        /* TboiDroid Duo: Options.JacobEsauControls */
 #define ANDROID_GUEST_LIMIT   0x4c100000u
+#define ANDROID_DEVICES       0x00c80070u     /* TboiDroid Duo: the keyboard and the pads: a list of {device, its count} */
 #define ANDROID_GAME_PLAYERS  0x1baa8u
 #define ANDROID_P_ACTIVES     0x1580u
 #define ANDROID_P_POCKETS     0x17a0u
@@ -311,12 +336,12 @@ Java_org_tboi_recomp_NativeBridge_menuScreen(JNIEnv *env, jclass cls) {
 JNIEXPORT jint JNICALL
 Java_org_tboi_recomp_NativeBridge_readGameState(JNIEnv *env, jclass cls, jintArray out) {
     (void)cls;
-    jint v[23];
+    jint v[32];
     int i;
-    for (i = 0; i < 23; ++i) v[i] = 0;
+    for (i = 0; i < 32; ++i) v[i] = 0;
     int screen = android_menu_screen();
     v[1] = screen;
-    int in_run = 0;
+    int in_run = 0, front = 0, playing = 0;
     uint32_t game = android_rd32(ANDROID_GAME_PTR);
     if (game >= 0x10000u && game <= ANDROID_GUEST_LIMIT - 0x1bab0u) {
         uint32_t begin = android_rd32(game + ANDROID_GAME_PLAYERS);
@@ -329,6 +354,13 @@ Java_org_tboi_recomp_NativeBridge_readGameState(JNIEnv *env, jclass cls, jintArr
             if (!menu_screen) {
                 in_run = 1;
                 v[0] = 1;
+                uint32_t pads = android_rd32(ANDROID_DEVICES), pads_end = android_rd32(ANDROID_DEVICES + 4u);
+                front = duo_pad_place(android_rd32, pads, pads_end, android_rd32(player + DUO_PLAYER_PAD));
+                for (uint32_t at = begin; at < end && end - begin <= 64u; at += 4u) {
+                    uint32_t q = android_rd32(at);
+                    int place = duo_player_ok(q, ANDROID_GUEST_LIMIT) ? duo_pad_place(android_rd32, pads, pads_end, android_rd32(q + DUO_PLAYER_PAD)) : -1;
+                    if (place >= 0) playing |= 1 << place;
+                }
                 v[14] = (jint)player;
                 v[15] = count;
                 uint32_t a0 = player + ANDROID_P_ACTIVES;
@@ -363,13 +395,28 @@ Java_org_tboi_recomp_NativeBridge_readGameState(JNIEnv *env, jclass cls, jintArr
                 v[11] = android_rd32s(player + ANDROID_P_TRINKETS + 4u);
                 v[12] = android_rd32s(player + ANDROID_P_BOMBS);
                 v[13] = android_rd8(player + ANDROID_P_GOLDEN_BOMB) ? 1 : 0;
+                uint32_t esau = duo_player_esau(android_rd32, begin, end, player, ANDROID_GUEST_LIMIT), mgr = android_rd32(ANDROID_MGR_PTR);
+                if (esau) {
+                    v[23] = 1;
+                    v[24] = android_rd32s(esau + ANDROID_P_ACTIVES);
+                    v[25] = android_rd32s(esau + ANDROID_P_ACTIVES + ANDROID_ACTIVE_CHARGE);
+                    v[26] = android_rd32s(esau + ANDROID_P_ACTIVES + ANDROID_ACTIVE_STRIDE);
+                    v[27] = android_rd32s(esau + ANDROID_P_POCKETS);
+                    v[28] = android_rd32s(esau + ANDROID_P_POCKETS + 4u);
+                    v[29] = android_rd32s(esau + ANDROID_P_ACTIVES + 2u * ANDROID_ACTIVE_STRIDE);
+                    v[30] = android_rd32s(esau + ANDROID_P_ACTIVES + 2u * ANDROID_ACTIVE_STRIDE + ANDROID_ACTIVE_CHARGE);
+                    v[31] = mgr ? android_rd32s(mgr + ANDROID_MGR_TWINS) : 1;
+                }
             }
         }
     }
+    if (duo_net_in_room()) { front = ANDROID_INPUT_ALL; playing = 15; }
+    android_input_front(front);           /* the pause is theirs too: with others, the game only lets the first call it */
+    g_playing = playing;
     if (in_run) v[18] = android_rd32s(game + ANDROID_GAME_PAUSE);
     if (in_run) v[22] = android_rd32s(game + ANDROID_GAME_OVER);
     jsize room = (*env)->GetArrayLength(env, out);
-    (*env)->SetIntArrayRegion(env, out, 0, room < 23 ? room : 23, v);
+    (*env)->SetIntArrayRegion(env, out, 0, room < 32 ? room : 32, v);
     return (jint)in_run;
 }
 

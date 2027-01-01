@@ -130,6 +130,8 @@ opens to get it back.
 
 ### Play together
 
+- **On one device:** in the start menu, *Play together*, turn on *Here, on this device* and connect a controller for each player. One
+  starts a run and the others join with Start. One of you can use the touch controls.
 - **Nearby:** join the same wifi, or the hotspot of one of you. One goes to *Online*, *Public match* and creates a room; the others
   see it in the list.
 - **Far away:** in the start menu, *Play together*, turn on *Friends far away* and send your code to your friend; add theirs

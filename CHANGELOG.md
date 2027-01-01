@@ -2,6 +2,23 @@
 
 What changed in tboi-recomp, before this project, is in [docs/tboi-recomp-changelog.md](docs/tboi-recomp-changelog.md).
 
+## 0.3.7
+
+- **Isaac no longer turns round on his own when you walk with the touch stick** (issue #19). Another finger, or the edge of the hand that holds the device, took the stick from the
+  thumb and gave it back with its centre somewhere else, so he stopped or went the other way. Now the thumb that is walking keeps it until you lift it, also through
+  a pause. And relaxing the thumb a little after a long push no longer counts as turning back.
+- **Jacob and Esau with touch controls** (issue #19): what Esau has gets its own two buttons, in red, for his item and for his card, rune or pill. Until now there was no button for
+  them. They work with either of the game's two ways of controlling the brothers, and can be moved, resized or put away like the rest. On two screens, his things can also be used
+  from the lower one when it shows him.
+- **Go to a room from the map** (issue #20), if you turn it on: *Go to rooms from the map*, in the app's menu. Tap a room on the lower screen's map and tap it again to go there.
+  Only to rooms you have been in and cleared, and from one that is too. Curse rooms are left out, as their door has its price, and it does nothing online.
+- **Play together on one device, with a controller each** (issue #21), if you turn it on: *Play together*, *Here, on this device*. Up to four: one can be the device itself, with its
+  touch controls or its own buttons, and each controller you connect is another player. Each one joins with Start at the beginning of a run and picks a character. If a controller
+  goes off, the game says so and waits, and it comes back to its own player. The touch controls and the lower screen go with whoever began the run. Without the option every
+  controller moves the same Isaac, as until now.
+- **Nintendo controllers** on the devices that give their buttons by letter, as AYN's: the shots went to the wrong side, and with the button on the right chosen to accept, it went back.
+- **Start** also works on the title screen, where the game says to press it.
+
 ## 0.3.6
 
 - **Walking with the D-pad and shooting with the buttons at once** (issue #18): on the pads whose D-pad comes as an axis, which are many, pressing or letting go of any
