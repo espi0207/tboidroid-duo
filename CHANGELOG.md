@@ -2,6 +2,18 @@
 
 What changed in tboi-recomp, before this project, is in [docs/tboi-recomp-changelog.md](docs/tboi-recomp-changelog.md).
 
+## 0.3.8
+
+- **Play online with mods**, if you turn it on: *Play together*, *Play with mods*. It is new and experimental. You all need the same ones, in the same version; if somebody's are not, the
+  app says which are missing, which are too many and which are another version. Nobody is sent a mod: what goes to the others is the names and versions of yours, and a
+  fingerprint of their files. Their characters are there to choose, with their own names. The mods are read again before each run, so entering takes some seconds more. PCs can come in too, with the new TboiDroid Link and `mods=1` in its
+  `tboidroid-link.ini`.
+- **The Greed run online no longer comes apart with some items.** Dead Bird, Infestation, The Black Bean, Spiderbaby, Varicose Veins and Camo Undies wait some seconds there before
+  they act again, and the game counted them with each device's own clock. Now everyone counts the same. With somebody on a PC who plays without this app it can still happen.
+- **Spirit Sword and Marked could make an online run come apart**, with mods or without: the sword shot its beam on one device and not on the other, or the target came out only on
+  some. The game leaves parts of a new weapon without a value, and each device found something else there. Now all of them start empty, and so does everything else the game makes.
+  PCs need the new TboiDroid Link for it.
+
 ## 0.3.7
 
 - **Isaac no longer turns round on his own when you walk with the touch stick** (issue #19). Another finger, or the edge of the hand that holds the device, took the stick from the

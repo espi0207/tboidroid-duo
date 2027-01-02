@@ -30,6 +30,8 @@ WINEDLLOVERRIDES="winmm=n,b" %command%
 stop seeing the rooms you create after a minute. You can still join theirs.
 
 **5. Turn your mods off**, in the *Mods* menu of the game, and start it again. With mods on, the PC version does not let you into *Online*.
+To play with mods, leave them on and write `mods=1` under `[link]` in `tboidroid-link.ini`, which is made the first time the game starts with the file. Everybody needs the same ones, and
+*Play with mods* on in TboiDroid Duo 0.3.8 or later. It is new and experimental.
 
 **6. Everybody on the same wifi or network**, or on the hotspot of one of you. Go to *Online*, *Public match*:
 
@@ -60,9 +62,9 @@ are `tboidroid-link.ini`, `tboidroid-link.log` and `duo-player.txt`; they can be
 ### If something does not work
 
 - **The list is empty:** the same wifi for everybody (not a guest network, which keeps devices apart), and TboiDroid Duo 0.3.0 or later (0.3.1 for v1.9.7.22).
-- **It does not let you into *Online*:** you have mods on. Step 5.
+- **It does not let you into *Online*:** you have mods on, without `mods=1`. Step 5.
 - **It is as if the file was not there:** if there is no `tboidroid-link.log` in the folder, the game has not opened it. Look at step 2, and at step 3 on Linux.
-- **Your friend cannot go in, or you separate:** everybody needs the same version of the game (v1.9.7.22 is the one Steam has now) and no mods that change how it plays.
+- **Your friend cannot go in, or you separate:** everybody needs the same version of the game (v1.9.7.22 is the one Steam has now) and the same mods, or none.
 - Still nothing: open an issue with `tboidroid-link.log`. Never the `.ini`, which has your key.
 
 ## What it does, and what it does not

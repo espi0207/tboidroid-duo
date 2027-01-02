@@ -30,6 +30,8 @@ WINEDLLOVERRIDES="winmm=n,b" %command%
 las salas que crees al cabo de un minuto. En las suyas puedes entrar igual.
 
 **5. Apaga tus mods**, en el menú *Mods* del juego, y vuelve a abrirlo. Con mods puestos, la versión de PC no deja entrar en *Online*.
+Para jugar con mods, déjalos puestos y escribe `mods=1` debajo de `[link]` en `tboidroid-link.ini`, que se crea la primera vez que abres el juego con el archivo. Todos necesitáis los mismos, y
+*Jugar con mods* activado en TboiDroid Duo 0.3.8 o posterior. Es nuevo y experimental.
 
 **6. Todos en la misma wifi o red**, o en la zona wifi del móvil de uno. Entrad en *Online*, *Public match*:
 
@@ -60,9 +62,9 @@ son `tboidroid-link.ini`, `tboidroid-link.log` y `duo-player.txt`; se pueden bor
 ### Si algo no va
 
 - **La lista sale vacía:** todos en la misma wifi (no en una de invitados, que separa los aparatos) y con TboiDroid Duo 0.3.0 o posterior (0.3.1 para la v1.9.7.22).
-- **No te deja entrar en *Online*:** tienes mods puestos. Paso 5.
+- **No te deja entrar en *Online*:** tienes mods puestos, sin `mods=1`. Paso 5.
 - **Es como si el archivo no estuviera:** si no hay un `tboidroid-link.log` en la carpeta, el juego no lo ha abierto. Repasa el paso 2, y el 3 en Linux.
-- **Tu amigo no puede entrar, o la partida se separa:** todos necesitáis la misma versión del juego (la v1.9.7.22 es la que hay ahora en Steam) y ningún mod que cambie cómo se juega.
+- **Tu amigo no puede entrar, o la partida se separa:** todos necesitáis la misma versión del juego (la v1.9.7.22 es la que hay ahora en Steam) y los mismos mods, o ninguno.
 - Si sigue sin ir, abre un aviso con el `tboidroid-link.log`. Nunca con el `.ini`, que lleva tu clave.
 
 ## Qué hace y qué no

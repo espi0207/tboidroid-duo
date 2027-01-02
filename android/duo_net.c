@@ -60,7 +60,7 @@ void isaac_guest_call(u32 va, CpuState *restrict cpu);
 enum { PORT = 28420, PORTS = 4, PLAYERS = 8, VALUES = 48, KEY = 48, VALUE = 256, ROOMS = 24, QUEUE = 1024, PACKET = 1400, STATE = 8192 };
 enum { ALIVE_MS = 250, LOST_MS = 15000, JOIN_MS = 8000, SEARCH_MS = 700, QUIET_MS = 2500 };
 static const char MAGIC[4] = {'T', 'D', 'N', '2'};
-enum { M_ASK = 1, M_ROOM, M_JOIN, M_STATE, M_BYE, M_ALIVE, M_DATA, M_NO, M_HELLO, M_SEALED = 32, M_KNOCK, M_COOKIE, M_OPEN };
+enum { M_ASK = 1, M_ROOM, M_JOIN, M_STATE, M_BYE, M_ALIVE, M_DATA, M_NO, M_HELLO, M_MODS, M_SEALED = 32, M_KNOCK, M_COOKIE, M_OPEN };
 enum { ASK_SIZE = 1200, LINKS = 16, PROOF = 16 };
 
 static u64 now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (u64)t.tv_sec * 1000u + (u64)t.tv_nsec / 1000000u; }
@@ -91,8 +91,10 @@ static int mine(void) { return g_room.id && g_room.owner == g_me; }
 /* the sessions: of who keeps the room, one for each player (1 to LINKS); of who came in, the first one */
 typedef struct { sec_session s; struct sockaddr_in at; u64 who, t; u8 pub[SEC_KEY]; } link_;
 static link_ g_link[LINKS + 1]; static sec_pair g_pair, g_guest; static u8 g_cookies[SEC_KEY], g_proof[PROOF], g_nonce[8];
-static void shut(int l) { if (l > 0 && l <= LINKS) sec_wipe(&g_link[l], sizeof g_link[l]); }
-static void shut_all(void) { sec_wipe(g_link, sizeof g_link); sec_wipe(&g_pair, sizeof g_pair); sec_wipe(&g_guest, sizeof g_guest); }
+/* what the player at the other end has on, while the two lists are told */
+static struct { mods_in *in; char name[40]; int told; } g_theirs[LINKS + 1];
+static void shut(int l) { if (l > 0 && l <= LINKS) { sec_wipe(&g_link[l], sizeof g_link[l]); free(g_theirs[l].in); memset(&g_theirs[l], 0, sizeof g_theirs[l]); } }
+static void shut_all(void) { for (int l = 1; l <= LINKS; ++l) shut(l); sec_wipe(g_link, sizeof g_link); sec_wipe(&g_pair, sizeof g_pair); sec_wipe(&g_guest, sizeof g_guest); }
 
 /* ---- bytes ------------------------------------------------------- */
 typedef struct { u8 *b; size_t n, cap; int bad; } buf;
@@ -365,7 +367,8 @@ enum { SAYS = 0x56445454, WORD_MS = 5000 };
 static u32 g_number; static u64 g_word_t; static struct { u64 t; char name[40]; } g_newer, g_older;
 void duo_net_version(uint32_t v) { g_number = v; }
 static void say_number(buf *w) { if (g_number && !w->bad && w->n + 8 <= w->cap) { put32(w, SAYS); put32(w, g_number); } }
-static u32 number_in(buf *r) { if (r->bad || r->cap - r->n < 8 || take32(r) != SAYS) return 0; return take32(r); }
+/** The other's number, or 0 and nothing taken: a PC says none, and what comes next is its mods. */
+static u32 number_in(buf *r) { size_t at = r->n; if (r->bad || r->cap - r->n < 8) return 0; if (take32(r) != SAYS) { r->n = at; return 0; } return take32(r); }
 /** Whether who said the number v has another version, and then it is kept for the notice. */
 static int differs(u32 v, const char *name) {
   if (!v || !g_number || v == g_number) return 0;
@@ -385,11 +388,38 @@ static void send_card(const u8 nonce[8], const struct sockaddr_in *to) {
 static void changed(void) { ++g_room.version; for (int i = 0; i < g_room.n; ++i) if (g_room.p[i].id != g_me) send_state(g_room.p[i].link); }
 static void drop(int i, u32 what) { u64 id = g_room.p[i].id; shut(g_room.p[i].link); free(g_room.p[i].data.v); g_room.p[i] = g_room.p[--g_room.n]; memset(&g_room.p[g_room.n], 0, sizeof *g_room.p); LOG("player %llx is out (%u), %d left", (unsigned long long)id, what, g_room.n); tell_player(id, what); }
 
+/* ---- the same mods on both sides ---------------------------------- */
+/* A room with mods says so in one of its values, with one number for all of them. Who wants to come in says theirs when they
+ * ask, and if they are not the same the two tell each other their lists, one piece for each piece (names, versions and hashes:
+ * never a file), so that each one can be told what is different. A room without mods, and who goes into it without them, say
+ * the same bytes as before there was any of this. */
+static const char ROOM_MODS[] = "duo_mods";
+enum { ALL_OF_IT = 255, PIECE = 1100, SAID_MOST = 40 };
+static mod_one g_mods[MODS_MOST]; static int g_nmods; static u8 g_mods_sum[MOD_HASH];
+static char g_said[8192];                                  /* what the player is to be told, until somebody asks (another thread) */
+void duo_net_mods(const mod_one *m, int n) { if (n < 0) LOCKED(snprintf(g_said, sizeof g_said, "guest\t\nunread\t\t\t\n")); g_nmods = n < 0 ? 0 : n > MODS_MOST ? MODS_MOST : n; if (g_nmods) memcpy(g_mods, m, (size_t)g_nmods * sizeof *m); mods_sum(g_mods, g_nmods, g_mods_sum); }
+/* The room, if it is one for playing with mods: the same number for everyone in it. 0: it is not. */
+unsigned long long duo_net_match(void) { return g_room.id && get(&g_room.data, ROOM_MODS) ? g_room.id : 0; }
+int duo_net_mods_said(char *out, size_t cap) { int k; LOCKED(k = g_said[0] != 0; snprintf(out, cap, "%s", g_said); g_said[0] = 0); return k; }
+static void say_mods(const char *who_, const char *name, const mod_one *room_, int nr, const mod_one *theirs, int nt) {
+  static const char *const WHAT[] = {"missing", "extra", "version", "content", "order"}; static mod_diff d[2 * MODS_MOST]; char b[sizeof g_said]; size_t o; int i = 0; int n = theirs ? mods_compare(room_, nr, theirs, nt, d, 2 * MODS_MOST) : 0;
+  if (theirs && !n) return;
+  o = (size_t)snprintf(b, sizeof b, "%s\t%s\n%s", who_, name, theirs ? "" : "older\t\t\t\n");
+  for (; i < n && i < SAID_MOST && o + 3 * MOD_NAME + 40 < sizeof b; ++i) o += (size_t)snprintf(b + o, sizeof b - o, "%s\t%s\t%s\t%s\n", WHAT[d[i].what], d[i].name, d[i].room, d[i].mine);
+  if (n > i) snprintf(b + o, sizeof b - o, "more\t%d\t\t\n", n - i);
+  LOG("the mods are not the same: %d differences", n); LOCKED(memcpy(g_said, b, sizeof b));
+}
+/** A piece of our list from where they have it, and how far we have theirs. */
+static void send_mods(int l, u64 lobby, int from) {
+  u8 b[PACKET], p[PIECE]; buf w; mods_in *in = g_theirs[l].in; int next; size_t n = mods_pack(g_mods, g_nmods, from > g_nmods ? g_nmods : from, p, sizeof p, &next);
+  start(&w, b, sizeof b, M_MODS); put64(&w, lobby); put8(&w, !in ? 0 : in->begun && in->have == in->n ? ALL_OF_IT : (u8)in->have); put(&w, p, n); send_link(&w, l);
+}
+
 /* going into a room */
-static struct { u64 call, lobby, t0, last; struct sockaddr_in at; u8 pub[SEC_KEY], cookie[SEC_COOKIE]; } g_join;
+static struct { u64 call, lobby, t0, last; struct sockaddr_in at; u8 pub[SEC_KEY], cookie[SEC_COOKIE]; int mods, had; } g_join;      /* mods: the room has some; had: how far they have our list */
 static void ask_in(void) {
   u8 b[256]; buf w; g_join.last = now_ms();
-  if (g_link[1].s.open) { start(&w, b, sizeof b, M_JOIN); put64(&w, g_join.lobby); put64(&w, g_me); puts_(&w, g_name); put(&w, g_proof, PROOF); say_number(&w); send_link(&w, 1); return; }
+  if (g_link[1].s.open) { start(&w, b, sizeof b, M_JOIN); put64(&w, g_join.lobby); put64(&w, g_me); puts_(&w, g_name); put(&w, g_proof, PROOF); say_number(&w); if (g_theirs[1].in) { send_mods(1, g_join.lobby, g_join.had); return; } if (g_join.mods) put(&w, g_mods_sum, MOD_HASH); send_link(&w, 1); return; }
   memset(b, 0, sizeof b); start(&w, b, sizeof b, M_KNOCK); put64(&w, g_join.lobby); put(&w, g_guest.pub, SEC_KEY); put(&w, g_join.cookie, SEC_COOKIE); w.n = SEC_HELLO; send_to(&w, &g_join.at);
 }
 static void join_over(u32 how) { u64 c = g_join.call, l = g_join.lobby; memset(&g_join, 0, sizeof g_join); if (how != 1) { shut_all(); } tell_enter(c, l, how); }
@@ -472,12 +502,27 @@ static void inside(buf *r, int l) {
   switch (type) {
   case M_JOIN: {
     u64 to = take64(r), id = take64(r); char name[40]; u8 proof[PROOF]; takes(r, name, sizeof name); take(r, proof, PROOF); if (r->bad || !host) break;
+    u32 v = number_in(r); u8 sum[MOD_HASH] = {0}; int says = r->cap - r->n >= MOD_HASH; if (says) take(r, sum, MOD_HASH);
     clean(name); player *p = who(&g_room, id);
-    u32 no = differs(number_in(r), name) ? 2 : to != g_room.id || (k->who && k->who != id) || id >> 32 != 0x01100001u || id == g_me || (p && p->link != l && !sec_same(proof, p->proof, PROOF)) ? 2 : !p && (g_room.n >= (int)g_room.max || g_room.n >= PLAYERS) ? 4 : !p && !g_room.joinable ? 2 : 0;
+    u32 no = differs(v, name) ? 2 : to != g_room.id || (k->who && k->who != id) || id >> 32 != 0x01100001u || id == g_me || (p && p->link != l && !sec_same(proof, p->proof, PROOF)) ? 2 : !p && (g_room.n >= (int)g_room.max || g_room.n >= PLAYERS) ? 4 : !p && !g_room.joinable ? 2 : 0;
+    if (!no && memcmp(sum, g_mods_sum, MOD_HASH)) {
+      if (says) { if (!g_theirs[l].in) { g_theirs[l].in = calloc(1, sizeof(mods_in)); snprintf(g_theirs[l].name, sizeof g_theirs[l].name, "%s", name); } if (g_theirs[l].in) { send_mods(l, to, 0); break; } }
+      else if (!g_theirs[l].told) { g_theirs[l].told = 1; say_mods("host", name, NULL, 0, NULL, 0); }        /* a version that knows nothing of mods */
+      no = 2;
+    }
     if (no) { start(&w, b, sizeof b, M_NO); put64(&w, to); put64(&w, id); put32(&w, no); send_link(&w, l); break; }
     k->who = id;
     if (!p) { p = &g_room.p[g_room.n++]; memset(p, 0, sizeof *p); p->id = id; snprintf(p->name, sizeof p->name, "%s", name); memcpy(p->proof, proof, PROOF); p->link = l; p->seen = t; LOG("%s (%llx) comes in, %d players", name, (unsigned long long)id, g_room.n); tell_player(id, 1); changed(); }
     else { if (p->link != l) { shut(p->link); p->link = l; } p->seen = t; send_state(l); }
+    break; }
+  case M_MODS: {                                           /* one piece for each piece; it is who comes in that asks again */
+    u64 to = take64(r); int had = take8(r), before, got_; mods_in *in; if (r->bad || to != (host ? g_room.id : g_join.lobby) || (!host && (!g_join.call || !g_join.mods))) break;
+    if (host && (!g_theirs[l].in || k->who)) break;        /* not somebody who asked to come in */
+    if (!g_theirs[l].in && !(g_theirs[l].in = calloc(1, sizeof *in))) break;
+    in = g_theirs[l].in; before = in->begun ? in->have + 1 : 0; (void)mods_unpack(in, r->b + r->n, r->cap - r->n); got_ = in->begun && in->have == in->n;
+    if (host) { if (got_ && !g_theirs[l].told) { g_theirs[l].told = 1; say_mods("host", g_theirs[l].name, g_mods, g_nmods, in->m, in->n); } send_mods(l, to, had); break; }
+    if (got_ && had == ALL_OF_IT) { say_mods("guest", "", in->m, in->n, g_mods, g_nmods); join_over(2); break; }
+    if ((in->begun ? in->have + 1 : 0) != before || had != g_join.had) { g_join.had = had; ask_in(); }
     break; }
   case M_NO: { u64 to = take64(r), id = take64(r); u32 no = take32(r); if (!r->bad && !host && g_join.call && to == g_join.lobby && id == g_me) { LOG("not let in (%u)", no); join_over(no == 4 ? 4 : 2); } break; }
   case M_STATE: { room n; if (!host && take_room(r, &n)) follow(&n); break; }
@@ -671,14 +716,16 @@ static int match(CpuState *s, u32 m) {                     /* the bytes of its a
   case 13: {
     leave(); (void)me(); net_socket(); shut_all(); if (!sec_make_pair(&g_pair) || !sec_random(g_cookies, sizeof g_cookies)) { LOG("no random numbers: no room"); r64(s, 0); return 8; }
     g_room.id = 0x0184000000000000ull | rnd32(); g_room.owner = g_me; g_room.type = A(0); g_room.max = A(1) > PLAYERS ? PLAYERS : A(1); g_room.joinable = 1; g_room.version = 1;
+    if (g_nmods) { char sum[2 * MOD_HASH + 1]; for (int i = 0; i < MOD_HASH; ++i) snprintf(sum + 2 * i, 3, "%02x", g_mods_sum[i]); set(&g_room.data, ROOM_MODS, sum); }
     g_room.n = 1; g_room.p[0].id = g_me; snprintf(g_room.p[0].name, sizeof g_room.p[0].name, "%s", g_name);
     struct { u32 ok, pad; u64 l; } e = {1, 0, g_room.id}; u64 c = ++g_calls; tell(513, c, &e, 16); tell_enter(0, g_room.id, 1);
     LOG("room %llx made: type %u, %u players", (unsigned long long)g_room.id, g_room.type, g_room.max); r64(s, c); return 8; }
   case 14: {
     u64 l = A64(0), c = ++g_calls; if (l && l == g_room.id) { tell_enter(c, l, 1); r64(s, c); return 8; }                 /* the one it has just made */
-    r = room_of(l); leave(); (void)me(); LOG("going into room %llx", (unsigned long long)l);
-    if (!r) tell_enter(c, l, 2); else if (shut_all(), memset(&g_join, 0, sizeof g_join), !sec_make_pair(&g_guest) || !sec_random(g_proof, sizeof g_proof)) tell_enter(c, l, 5);
-    else { g_join.call = c; g_join.lobby = l; g_join.t0 = now_ms(); g_join.at = r->at; memcpy(g_join.pub, r->pub, SEC_KEY); ask_in(); }
+    r = room_of(l); int mods = r && get(&r->data, ROOM_MODS); leave(); (void)me(); LOG("going into room %llx%s", (unsigned long long)l, mods ? ", with mods" : "");
+    if (r && g_nmods && !mods) { say_mods("guest", "", NULL, 0, g_mods, g_nmods); tell_enter(c, l, 2); }
+    else if (!r) tell_enter(c, l, 2); else if (shut_all(), memset(&g_join, 0, sizeof g_join), !sec_make_pair(&g_guest) || !sec_random(g_proof, sizeof g_proof)) tell_enter(c, l, 5);
+    else { g_join.call = c; g_join.lobby = l; g_join.t0 = now_ms(); g_join.mods = mods; g_join.at = r->at; memcpy(g_join.pub, r->pub, SEC_KEY); ask_in(); }
     r64(s, c); return 8; }
   case 15: if (A64(0) == g_room.id) leave(); return 8;
   case 16: return 16;

@@ -15,11 +15,14 @@
  * comes from a mod's Sprite:GetTexel and must be exact (patch 0007). */
 #include "lua.h"
 #include "lstate.h"
+#include "lauxlib.h"
 
 static lua_State *g_L;
 
 void isaac_native_lua_opened(lua_State *L) { g_L = L; }
-void isaac_native_lua_closed(lua_State *L) { if (g_L == L) g_L = NULL; }
+static int g_panel_ref; static lua_State *g_panel_L;
+/* the next one may be in the same place: what is kept of this one is let go here */
+void isaac_native_lua_closed(lua_State *L) { if (g_L == L) g_L = NULL; if (g_panel_L == L) { g_panel_L = NULL; g_panel_ref = LUA_NOREF; } }
 
 /* globals[table][field] is truthy; the globals table is at the top. */
 static int global_field_set(lua_State *L, const char *table, const char *field) {

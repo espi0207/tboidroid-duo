@@ -85,6 +85,11 @@ public final class NativeBridge {
     public static native void netSetup(String dir, String name);
     public static native void netVersion(int number);
     public static native String netStatus();
+    /** Playing together with mods: whether to, before the game starts; and why somebody did not get in, once, or null (duo_net.h). */
+    public static native void netMods(boolean on);
+    public static native byte[] netModsSaid();
+    /** The mods are being read again for a room (duo_again.h): meanwhile the game stands still. */
+    public static native boolean modsReading();
     public static native void netStun(String servers);
     public static native void netFar(String places);
     public static native void netPunch(String places);

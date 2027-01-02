@@ -655,6 +655,7 @@ public final class Launcher extends Activity {
                 p.addView(row(f.getValue(), f.getKey(), arrow(0), v -> askForget(f.getKey(), f.getValue())));
             if (friends.size() < Together.FRIENDS_MAX) p.addView(buttons(button(R.string.tog_add, v -> askFriend())));
         }
+        p.addView(toggle(getString(R.string.tog_mods), getString(R.string.tog_mods_help), Together.mods(this), true, on -> Together.mods(this, on)));
         p.addView(door(HOW, R.string.how_title, getString(R.string.how_help)));
         return p;
     }

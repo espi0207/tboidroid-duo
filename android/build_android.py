@@ -308,12 +308,23 @@ DUO_HOST_PATCHES = {
          "    if (f && duo_lua_looks_up(guest_va)) { g_looks_up = f; return duo_look_up; }\n"
          "    return f;\n}\n"
          "static lua_CFunction trampoline_own(uint32_t guest_va) {\n    if (!guest_va) return NULL;\n"),
+        # what is kept by number is told from what was kept before the mods were read again (duo_lua_refs.h)
+        ("LUA_SHIM(lua_close)      { lua_close(L_ARG(0)); cpu->EAX = 0; }\n",
+         "#include \"duo_lua_refs.h\"\nint duo_lua_ref_old(int ref) { return duo_ref_old(ref); }\n"
+         "LUA_SHIM(lua_close)      { lua_close(L_ARG(0)); duo_refs_closed(); cpu->EAX = 0; }\n"),
+        ("LUA_SHIM(lua_rawgeti)     { cpu->EAX = (uint32_t)lua_rawgeti(", "LUA_SHIM(lua_rawgeti)     { cpu->EAX = (uint32_t)duo_rawgeti("),
+        ("LUA_SHIM(luaL_ref)   { cpu->EAX = (uint32_t)luaL_ref(", "LUA_SHIM(luaL_ref)   { cpu->EAX = (uint32_t)duo_ref("),
+        ("LUA_SHIM(luaL_unref) { luaL_unref(", "LUA_SHIM(luaL_unref) { duo_unref("),
         # the game asks for far more collecting than there is garbage (duo_lua_gc.h)
         ("LUA_SHIM(lua_gc)      { cpu->EAX = (uint32_t)lua_gc(", "extern int isaac_duo_lua_gc(lua_State *L, int what, int data);\nLUA_SHIM(lua_gc)      { cpu->EAX = (uint32_t)isaac_duo_lua_gc("),
+        # before the first mod, what makes the game the same for all when playing with others who have them (duo_same.h)
+        ("LUA_SHIM(luaL_loadfilex) {\n", "void duo_same_before(lua_State *L, const char *chunk);\nLUA_SHIM(luaL_loadfilex) {\n    duo_same_before(L_ARG(0), S_ARG(1));\n"),
+        ("LUA_SHIM(luaL_loadbufferx) {\n", "LUA_SHIM(luaL_loadbufferx) {\n    duo_same_before(L_ARG(0), S_ARG(3));\n"),
         ("static int call_guest_cfunction(lua_State *L, unsigned slot) {\n",
          "#include \"duo_lua_fast.h\"\n#include \"duo_lua.h\"\n"
          "extern void isaac_guest_jmp_save(void *dst), isaac_guest_jmp_restore(const void *src); extern uint32_t g_guest_call_esp;\n"
          "void duo_place_keep(duo_place *p) { isaac_guest_jmp_save(p->jmp); p->call_esp = g_guest_call_esp; p->lua_esp = g_lua_esp; p->seh = isaac_r32(ISAAC_TEB_VA); }\n"
+         "const char *duo_lua_why(uint32_t esp, uint32_t lua) { return duo_why_at(esp, (lua_State *)isaac_gp(lua)); }\n"
          "void duo_place_back(const duo_place *p) { isaac_guest_jmp_restore(p->jmp); g_guest_call_esp = p->call_esp; g_lua_esp = p->lua_esp; isaac_w32(ISAAC_TEB_VA, p->seh); }\n"
          "static int call_guest_cfunction(lua_State *L, unsigned slot) {\n"),
         ("    cpu.ESP = ISAAC_STACK_TOP_VA - 0x8000 - slot * 0x400;\n",
@@ -507,7 +518,7 @@ def main() -> int:
 
     # Lua 5.3.3 with the game DLL's ABI (LUA_EXTRASPACE 4)
     for name in LUA_CORE:
-        units.append((LUA / (name + ".c"), LUA_FLAGS + (["-include", AND / "duo_lua.h"] if JIT and name == "ldo" else []), "lua_"))
+        units.append((LUA / (name + ".c"), LUA_FLAGS + (["-include", AND / {"ldo": "duo_lua.h", "lstate": "duo_lua_seed.h"}[name]] if JIT and name in ("ldo", "lstate") else []), "lua_"))
 
     # lifted TUs + dispatch table + stubs (hooked copies from the M2 build)
     hooked = {}
@@ -559,7 +570,7 @@ def main() -> int:
               AND / "android_steam_jni.c", AND / "android_isaac_gaps.c")[:5 if JIT else 6]:
         units.append((s, HOST_FLAGS, "android_"))
     if JIT:
-        units += [(AND / n, HOST_FLAGS, "android_") for n in ("duo_net.c", "duo_board.c", "duo_secure.c", "monocypher/monocypher.c", "steam/steam_stats.c", "steam/steam_game.c", "steam/steam_link.c", "steam/steam_cloud.c", "steam/steam_jni.c", "duo_co.c", "duo_backtrace.c")]
+        units += [(AND / n, HOST_FLAGS, "android_") for n in ("duo_net.c", "duo_mods_on.c", *(["duo_same.c"] if JIT else []), "duo_board.c", "duo_secure.c", "monocypher/monocypher.c", "steam/steam_stats.c", "steam/steam_game.c", "steam/steam_link.c", "steam/steam_cloud.c", "steam/steam_jni.c", "duo_co.c", "duo_backtrace.c")]
         units += [(AND / "steam/cm" / n, STEAM_FLAGS + ["-I", str(AND / "steam/cm")], "steam_") for n in ("native_steamcm.c", "native_steamproto.c", "native_steamauth.c", "native_qr.c", "native_sha1.c", "native_zip.c")]
         units += [(s, LIBM_FLAGS, "libm_") for s in sorted((AND / "libm").glob("*.c"))]
 

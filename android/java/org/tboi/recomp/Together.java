@@ -36,7 +36,7 @@ import java.util.Map;
 final class Together {
     private static final String TAG = "IsaacDuo", MEET = "https://tboidroid-duo.espi0207.workers.dev";
     private static final String[] STUN = { "stun.cloudflare.com:3478", "stun.l.google.com:19302" };
-    private static final String NAME = "net_name", FAR = "net_far", KEY = "net_key", FRIENDS = "net_friends";
+    private static final String NAME = "net_name", FAR = "net_far", KEY = "net_key", FRIENDS = "net_friends", MODS = "net_mods";
     private static final String LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     static final int FRIENDS_MAX = 16;
 
@@ -61,6 +61,39 @@ final class Together {
         n = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
         for (char x : n.toCharArray()) if (x >= ' ' && x < 127 && b.length() < 16) b.append(x);
         return b.toString().trim();
+    }
+
+    /** Playing with mods, all of them with the same ones (duo_mods.h). */
+    static boolean mods(Context c) { return prefs(c).getBoolean(MODS, false); }
+    static void mods(Context c, boolean on) { prefs(c).edit().putBoolean(MODS, on).apply(); }
+    /** Somebody did not get in because the mods are not the same: over the game, what is different. */
+    private static void apart(Context c, byte[] said) {
+        Context words = c.createConfigurationContext(config(c));
+        ModsApart m = ModsApart.read(said, (name, in) -> words.getString(c.getResources().getIdentifier(name, "string", c.getResources().getResourcePackageName(R.string.apart_close)), in));
+        android.app.Activity a = awake;
+        if (m == null || a == null) return;
+        a.runOnUiThread(() -> {
+            if (a.isFinishing() || a.isDestroyed()) return;
+            Dress.on(new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(m.title).setMessage(m.text).setPositiveButton(words.getString(R.string.apart_close), null).show(), Dress.menu(a));
+        });
+    }
+
+    private static boolean reading;
+    private static android.view.View busy;                                   // only the screen's thread touches it
+    /** While the mods are read again the game stands still, some seconds: over it, what it is doing. */
+    private static void reading(Context c, boolean now) {
+        android.app.Activity a = awake;
+        if (now == reading || now && a == null) return;
+        reading = now;
+        new android.os.Handler(c.getMainLooper()).post(() -> {
+            if (busy != null && busy.getParent() != null) ((android.view.ViewGroup) busy.getParent()).removeView(busy);
+            busy = null;
+            if (!now || a.isFinishing() || a.isDestroyed()) return;
+            busy = Dress.busy(a, c.createConfigurationContext(config(c)).getString(R.string.tog_reading));
+            android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            p.bottomMargin = Math.round(28 * a.getResources().getDisplayMetrics().density);
+            a.addContentView(busy, p);
+        });
     }
 
     // ---- the far friends -------------------------------------------------------------------------------------------
@@ -116,14 +149,15 @@ final class Together {
 
     // ---- while the game runs ---------------------------------------------------------------------------------------
 
-    private static volatile boolean awake;
+    private static volatile android.app.Activity awake;
     /** The game's activity, coming and going. */
-    static void awake(boolean on) { awake = on; }
+    static void awake(android.app.Activity game) { awake = game; }
 
     /** Before the game starts. */
     static void start(Context context) {
         Context c = context.getApplicationContext();
         NativeBridge.netSetup(c.getFilesDir().getAbsolutePath(), name(c));
+        NativeBridge.netMods(mods(c));
         NativeBridge.netVersion(version(c) == null ? 0 : version(c).versionCode);
         Thread t = new Thread(() -> run(c), "together");
         t.setDaemon(true);
@@ -146,12 +180,15 @@ final class Together {
             String[] s = NativeBridge.netStatus().split("\t", -1);           // duo_net.h says what each is
             if (s.length < 7) continue;
             boolean room = !s[0].equals("-"), host = s[0].equals("host"), open = host && s[2].equals("1"), looking = s[3].equals("1");
-            boolean busy = awake && (room || looking);
+            boolean busy = awake != null && (room || looking);
             if (fast != null) try {
                 if (busy && !fast.isHeld()) { fast.acquire(); near.acquire(); }
                 if (!busy && fast.isHeld()) { fast.release(); near.release(); }
             } catch (RuntimeException e) { Log.w(TAG, "wifi: " + e); fast = null; }
             if (!other && s.length > 7 && s[7].equals("1")) { other = true; say(c, R.string.tog_other); }
+            reading(c, NativeBridge.modsReading());
+            byte[] said = NativeBridge.netModsSaid();
+            if (said != null) apart(c, said);
             if (!room && !looking) newer = older = false;
             if (s.length > 10) {
                 if (!newer && s[8].equals("1")) { newer = true; different(c, true, null); }
@@ -159,7 +196,7 @@ final class Together {
             }
             if (!far) continue;
             if (old && !late) { late = true; say(c, R.string.tog_late); }
-            boolean ask = awake && (open || looking && !room && codes.length() > 0);
+            boolean ask = awake != null && (open || looking && !room && codes.length() > 0);
             // both are needed to know a hard network (duo_net.c), and right after changing networks a name may not be found: again until it is
             if (ask && stun.split(" ").length < STUN.length && System.currentTimeMillis() - resolved > 2000) {
                 String now = resolve();
@@ -206,7 +243,7 @@ final class Together {
             known = v != null;
             asking = false;
             Log.i(TAG, "the latest version: " + (v == null ? "not known" : v));
-            if (awake && NewVersion.after(v, version(c).versionName.replace("-dev", ""))) different(c, true, null);
+            if (awake != null && NewVersion.after(v, version(c).versionName.replace("-dev", ""))) different(c, true, null);
         }, "latest version");
         t.setDaemon(true);
         t.start();

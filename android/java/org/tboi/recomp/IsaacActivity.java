@@ -160,7 +160,7 @@ public class IsaacActivity extends Activity {
         NativeBridge.setPaused(0);
         away = false;
         if (typing != null) typing.resume();
-        Together.awake(true);
+        Together.awake(this);
         here = this;
         showPanel();
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(plugged, null);
@@ -287,7 +287,7 @@ public class IsaacActivity extends Activity {
         getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(plugged);
         NativeBridge.setPaused(1);
         if (typing != null) typing.pause();
-        Together.awake(false);
+        Together.awake(null);
         if (here == this) here = null;
         SteamAccount.pause(this);
         sendSaves();

@@ -16,9 +16,10 @@ static void some_values(buf *w) { unsigned n = rn(6) ? rn(5) : rn(256); put8(w, 
 static u64 ids[6]; static u64 an_id(void) { return rn(8) ? ids[rn(6)] : (u64)rn(~0u) << 32 | rn(~0u); }
 /** A message of the inside, well made or nearly. */
 static void inner(buf *w, u8 *b, size_t cap) {
-  static const u8 T[] = {M_JOIN, M_STATE, M_BYE, M_ALIVE, M_DATA, M_NO, M_ROOM, 0, 255}; u8 t = T[rn(sizeof T)]; start(w, b, cap, t); u64 lob = rn(9) ? (g_room.id ? g_room.id : g_join.lobby) : an_id();
+  static const u8 T[] = {M_JOIN, M_STATE, M_BYE, M_ALIVE, M_DATA, M_NO, M_ROOM, M_MODS, M_MODS, 0, 255}; u8 t = T[rn(sizeof T)]; start(w, b, cap, t); u64 lob = rn(9) ? (g_room.id ? g_room.id : g_join.lobby) : an_id();
   switch (t) {
-  case M_JOIN: put64(w, lob); put64(w, an_id()); { unsigned n = rn(3) ? rn(20) : rn(256); put8(w, (u8)n); rnds(w, n); } if (rn(3)) put(w, g_proof, PROOF); else rnds(w, rn(20)); break;
+  case M_JOIN: put64(w, lob); put64(w, an_id()); { unsigned n = rn(3) ? rn(20) : rn(256); put8(w, (u8)n); rnds(w, n); } if (rn(3)) put(w, g_proof, PROOF); else rnds(w, rn(20)); if (rn(2)) { if (rn(3)) rnds(w, 16); else put(w, g_mods_sum, 16); } break;
+  case M_MODS: put64(w, lob); put8(w, (u8)(rn(3) ? rn(210) : 255)); { static mod_one m[MODS_MOST]; int n = (int)rn(MODS_MOST + 1), next; for (int i = 0; i < n; ++i) { snprintf(m[i].name, sizeof m[i].name, "%x%.*s", rn(9), (int)rn(66), "a name that is so long that it nearly does not fit in the place it has"); m[i].hash[0] = (u8)rn(9); } u8 q[PIECE]; size_t l = mods_pack(m, n, rn(3) ? 0 : (int)rn((u32)n + 1), q, sizeof q, &next); put(w, q, l); } break;
   case M_STATE: case M_ROOM: put64(w, lob); put64(w, an_id()); put32(w, rn(3) ? g_room.version + 1 + rn(3) : rn(~0u)); rnds(w, 3); some_values(w); { unsigned n = rn(5) ? rn(5) : rn(256); put8(w, (u8)n); for (unsigned i = 0; i < n && !w->bad; ++i) { put64(w, ids[(i + rn(2)) % 6]); unsigned l = rn(3) ? rn(20) : rn(256); put8(w, (u8)l); rnds(w, l); some_values(w); } } break;
   case M_BYE: put64(w, lob); put64(w, an_id()); break;
   case M_ALIVE: put64(w, lob); put64(w, an_id()); put32(w, rn(9)); some_values(w); break;
@@ -40,10 +41,11 @@ static void game(void) {                                   /* and the game, that
   match(s, m); g_ev_r = g_ev_w; if (rn(2)) { a[0] = 0x93000; a[1] = 1400; a[2] = 0x94000; a[3] = 0x94010; net(s, 2); }
 }
 int main(int n, char **v) {
-  int secs = n > 1 ? atoi(v[1]) : 20; R = n > 2 ? (unsigned)atoi(v[2]) : 1; static u8 b[70000], o[70000]; static CpuState c; unsigned long k = 0, in = 0; u64 t0 = now_ms();
+  int secs = n > 1 ? atoi(v[1]) : 20; R = n > 2 ? (unsigned)atoi(v[2]) : 1; static u8 b[70000], o[70000]; static CpuState c; unsigned long k = 0, in = 0, told = 0; u64 t0 = now_ms();
   strcpy(g_dir, "/tmp"); g_me = 0x0110000100001234ull; g_fd = open("/dev/null", O_RDWR); ids[0] = g_me; for (int i = 1; i < 6; ++i) ids[i] = 0x0110000100002000ull + (u64)i;
   while (now_ms() - t0 < (u64)secs * 1000u) {
-    int host = rn(2); sec_session peer[3]; sec_pair p; struct sockaddr_in from[3]; int np = 0;
+    int host = rn(2); { static mod_one m[MODS_MOST]; int n = rn(3) ? 0 : (int)rn(MODS_MOST + 1); for (int i = 0; i < n; ++i) { snprintf(m[i].name, sizeof m[i].name, "mod %d", i); m[i].hash[0] = (u8)i; } duo_net_mods(m, host ? 0 : n); if (host) g_nmods = 0; }
+    sec_session peer[3]; sec_pair p; struct sockaddr_in from[3]; int np = 0;
     c.ESP = 0x80000u; u32 *a = (u32 *)(void *)(mem + c.ESP + 4); leave(); shut_all(); g_nseen = 0; memset(g_seen, 0, 0); g_q ? (void)(g_qr = g_qw) : (void)0; g_ar = g_aw;
     if (host) {
       a[0] = 2; a[1] = 4; match(&c, 13);
@@ -53,10 +55,13 @@ int main(int n, char **v) {
         start(&w, b, sizeof b, M_JOIN); put64(&w, g_room.id); put64(&w, ids[1 + np]); puts_(&w, "friend"); put(&w, g_proof, PROOF); size_t m = sec_seal(&peer[np], b, b + 4, w.n - 4, o, sizeof o); o[4] = M_SEALED; m = (--peer[np].sent, sec_seal(&peer[np], o, b + 4, w.n - 4, o + 35000, 35000)); buf q = {o + 35000, 0, m, 0}; got(&q, &from[np]);
       }
       if (g_room.n != 4) { printf("three good ones did not get in: %d\n", g_room.n); return 1; }
+      if (rn(2)) { static mod_one m[MODS_MOST]; int n = (int)rn(MODS_MOST + 1); for (int i = 0; i < n; ++i) { snprintf(m[i].name, sizeof m[i].name, "mod %d", i); m[i].hash[0] = (u8)i; } duo_net_mods(m, n);
+        for (int i = 0; i < np; ++i) if (rn(2)) { int j = 0; while (j < g_room.n && g_room.p[j].link != i + 1) ++j; if (j < g_room.n) { g_room.p[j].link = 0; g_link[i + 1].who = 0; } } }      /* some of them are only asking */
     } else {                                               /* in the room of somebody who is no friend */
-      sec_pair h; sec_make_pair(&h); sec_make_pair(&g_guest); u64 lob = 0x0184000000000000ull | 5; g_join.call = 1; g_join.lobby = lob; g_join.t0 = now_ms(); from[0] = addr(); np = 1; sec_session_make(&peer[0], &h, g_guest.pub, lob, 1); sec_session_make(&g_link[1].s, &g_guest, h.pub, lob, 0); g_link[1].at = from[0];
+      sec_pair h; sec_make_pair(&h); sec_make_pair(&g_guest); u64 lob = 0x0184000000000000ull | 5; g_join.call = 1; g_join.lobby = lob; g_join.t0 = now_ms(); g_join.mods = (int)rn(2); from[0] = addr(); np = 1; sec_session_make(&peer[0], &h, g_guest.pub, lob, 1); sec_session_make(&g_link[1].s, &g_guest, h.pub, lob, 0); g_link[1].at = from[0];
     }
     for (int i = 0; i < 400; ++i, ++k) {
+      { static char said[8300]; if (duo_net_mods_said(said, sizeof said)) { ++told; for (char *q = said; *q; ++q) if ((u8)*q < 32 && *q != '\t' && *q != '\n') { printf("odd letters in what is shown\n"); return 1; } } }
       buf w; int who_ = (int)rn((u32)np); static const u8 head[5] = {'T', 'D', 'N', '2', M_SEALED};
       if (rn(4)) { inner(&w, b, 40000); size_t m = sec_seal(&peer[who_], head, b + 4, w.n - 4, o, sizeof o); buf r = {o, 0, m, 0}; ++in; got(&r, &from[who_]); }
       else { static const u8 T[] = {M_ASK, M_ROOM, M_KNOCK, M_COOKIE, M_OPEN, M_SEALED, M_JOIN, M_DATA, 77}; start(&w, b, 2000, T[rn(sizeof T)]); if (b[4] == M_ROOM) { put(&w, g_nonce, 8); rnds(&w, 32); u8 *tt = o; buf x; inner(&x, tt, 1000); put(&w, tt + 5, x.n - 5); } else rnds(&w, rn(300)); if (b[4] == M_ASK && rn(2)) w.n = ASK_SIZE; struct sockaddr_in f = addr(); buf r = {b, 0, w.n, 0}; got(&r, &f); }
@@ -67,5 +72,5 @@ int main(int n, char **v) {
     for (int i = 0; i < g_nseen; ++i) clear_room(&g_seen[i]);
     g_nseen = 0; memset(&g_join, 0, sizeof g_join);
   }
-  leave(); printf("%lu messages, %lu of them from inside: nothing broken\n", k, in); return 0;
+  leave(); printf("%lu messages, %lu of them from inside, %lu lists of mods told: nothing broken\n", k, in, told); return 0;
 }

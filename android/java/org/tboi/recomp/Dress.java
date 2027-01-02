@@ -22,6 +22,14 @@ final class Dress {
 
     private Dress() { }
 
+    /** The menu's own (Launcher). */
+    static Look menu(android.content.Context c) {
+        Look k = new Look();
+        k.title = k.strong = Typeface.createFromAsset(c.getAssets(), "fonts/NationalPark-Bold.ttf"); k.body = Typeface.createFromAsset(c.getAssets(), "fonts/NationalPark-Regular.ttf"); k.round = 14;
+        k.back = 0xFF231829; k.line = 0xFF4E3B53; k.words = 0xFFF6EDE4; k.soft = 0xFFC3AFC1; k.call = 0xFFE8705A; k.onCall = 0xFF231629;
+        return k;
+    }
+
     static AlertDialog on(AlertDialog d, Look k) {
         d.setOnKeyListener((x, code, e) -> { android.view.KeyEvent t = MenuPad.turned(e); return t != null && (d.dispatchKeyEvent(t) || true); });
         Window w = d.getWindow();
@@ -64,6 +72,26 @@ final class Dress {
             for (int i = 0; i < l.getChildCount(); i++) row(l.getChildAt(i), k);
         }
         return d;
+    }
+
+    /** Over the game while it cannot be played: what it is doing, and something that turns. */
+    static View busy(android.content.Context c, String what) {
+        Look k = menu(c);
+        float dp = c.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(c);
+        box.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        box.setPadding(Math.round(16 * dp), Math.round(10 * dp), Math.round(20 * dp), Math.round(10 * dp));
+        GradientDrawable g = plate(k, dp, k.back, 0);
+        g.setStroke(Math.round(dp), k.line);
+        box.setBackground(g);
+        android.widget.ProgressBar turn = new android.widget.ProgressBar(c);
+        turn.setIndeterminateTintList(ColorStateList.valueOf(k.call));
+        box.addView(turn, Math.round(24 * dp), Math.round(24 * dp));
+        TextView t = new TextView(c);
+        t.setText(what); t.setTypeface(k.strong); t.setTextColor(k.words); t.setTextSize(16);
+        t.setPadding(Math.round(12 * dp), 0, 0, 0);
+        box.addView(t);
+        return box;
     }
 
     private static void row(View v, Look k) {

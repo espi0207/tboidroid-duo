@@ -511,6 +511,15 @@ JNIEXPORT void JNICALL Java_org_tboi_recomp_NativeBridge_netSetup(JNIEnv *env, j
 JNIEXPORT jstring JNICALL Java_org_tboi_recomp_NativeBridge_netStatus(JNIEnv *env, jclass cls) {
     (void)cls; char b[320]; duo_net_status(b, sizeof b); return (*env)->NewStringUTF(env, b);
 }
+/* Playing together with mods: whether the player wants to, before the game starts; and, once, why somebody did not get in. */
+static int g_with_mods;
+JNIEXPORT void JNICALL Java_org_tboi_recomp_NativeBridge_netMods(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; g_with_mods = on; }
+extern volatile int isaac_duo_reading;         /* jit_dispatch.c */
+JNIEXPORT jboolean JNICALL Java_org_tboi_recomp_NativeBridge_modsReading(JNIEnv *env, jclass cls) { (void)env; (void)cls; return isaac_duo_reading != 0; }
+JNIEXPORT jbyteArray JNICALL Java_org_tboi_recomp_NativeBridge_netModsSaid(JNIEnv *env, jclass cls) {
+    (void)cls; char b[8192]; if (!duo_net_mods_said(b, sizeof b)) return NULL;
+    jsize n = (jsize)strlen(b); jbyteArray a = (*env)->NewByteArray(env, n); if (a) (*env)->SetByteArrayRegion(env, a, 0, n, (const jbyte *)b); return a;
+}
 #define NET_PLACES(java, native) JNIEXPORT void JNICALL Java_org_tboi_recomp_NativeBridge_##java(JNIEnv *env, jclass cls, jstring s) { (void)cls; NET_TEXT(t, s); native(t); (*env)->ReleaseStringUTFChars(env, s, t); }
 JNIEXPORT void JNICALL Java_org_tboi_recomp_NativeBridge_netVersion(JNIEnv *env, jclass cls, jint v) { (void)env; (void)cls; duo_net_version((uint32_t)v); }
 NET_PLACES(netStun, duo_net_stun)
@@ -607,6 +616,7 @@ Java_org_tboi_recomp_NativeBridge_start(JNIEnv *env, jclass cls,
     setenv("ISAAC_LOG_TIME", "1", 1);
     setenv("ISAAC_SKIP_SIZE_CHECK", "1", 1);
     setenv("ISAAC_CRASH_LOG", crash, 1);
+    duo_mods_start(g_with_mods);
     unsetenv("ALSOFT_DRIVERS");   /* OpenAL Soft: default Android OpenSL backend */
 
     { char code[4096];

@@ -98,8 +98,10 @@ Requirements: any arm64 device with Android 11 or later, one screen or two, 1.2 
 Good to know:
 
 - Playing together is between devices with this app and PCs with [TboiDroid Link](pc-link/README.md); the rest of the players on Steam
-  cannot be reached. Everyone needs the same version, and no mods but Enhanced Boss Bars and External Item Descriptions. Far friends depend on the network: with one of you on
+  cannot be reached. Everyone needs the same version. Far friends depend on the network: with one of you on
   mobile data it works; with both, usually not.
+- Online with mods is new and experimental: you all turn on *Play with mods* and have the same ones, the same version of each. Mods are not sent from one to another. If somebody's
+  are not the same, the app says what is different. Enhanced Boss Bars and External Item Descriptions do not count: they can be on without it.
 - With other mods, the game holds achievements back until you beat Mom, as it does on PC.
 - Mods that need REPENTOGON, which adds itself to the Windows game, do little or nothing here. The menu tells you which ones.
 - Many mods at once make it slower: with some thirty, about 45 fps in an ordinary room on an AYN Thor.

@@ -94,8 +94,10 @@ Requisitos: cualquier aparato arm64 con Android 11 o posterior, con una pantalla
 
 Conviene saber:
 
-- Se juega entre aparatos con esta app y con PC que tengan [TboiDroid Link](pc-link/README.es.md); con el resto de la gente de Steam no se puede. Todos necesitáis la misma versión, y sin más mods
-  que Enhanced Boss Bars y External Item Descriptions. A distancia depende de la red: si uno de los dos usa datos móviles, funciona; si los usáis los dos, lo normal es que no.
+- Se juega entre aparatos con esta app y con PC que tengan [TboiDroid Link](pc-link/README.es.md); con el resto de la gente de Steam no se puede. Todos necesitáis la misma versión.
+  A distancia depende de la red: si uno de los dos usa datos móviles, funciona; si los usáis los dos, lo normal es que no.
+- Jugar en línea con mods es nuevo y experimental: todos activáis *Jugar con mods* y lleváis los mismos, en la misma versión. Los mods no se envían de uno a otro. Si los de alguien
+  no son iguales, la app dice qué cambia. Enhanced Boss Bars y External Item Descriptions no cuentan: se pueden llevar sin activarlo.
 - Con otros mods, el juego bloquea los logros hasta que venzas a Mamá, como en PC.
 - Los mods que necesitan REPENTOGON, que se añade al juego de Windows, aquí hacen poco o nada. El menú te dice cuáles son.
 - Muchos mods a la vez lo hacen más lento: con unos treinta, unos 45 fps en una sala corriente en una AYN Thor.

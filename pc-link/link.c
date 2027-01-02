@@ -69,6 +69,7 @@ static init_fn s_context; static reg_fn s_reg; static unreg_fn s_unreg; static r
 void imp_steam_api__SteamAPI_RegisterCallback(CpuState *); void imp_steam_api__SteamAPI_UnregisterCallback(CpuState *); void imp_steam_api__SteamAPI_RegisterCallResult(CpuState *); void imp_steam_api__SteamAPI_UnregisterCallResult(CpuState *); void imp_steam_api__SteamAPI_RunCallbacks(CpuState *);
 static uint32_t g_text[512];
 static CpuState with(uint32_t a, uint32_t b, uint32_t c) { static uint32_t st[8]; st[1] = a; st[2] = b; st[3] = c; return (CpuState){.ESP = (uint32_t)(uintptr_t)st}; }
+#define SLOT_STATS 0x00c213c8u
 #define SLOT_MATCH 0x00c84fe4u
 #define SLOT_NET 0x00c85000u
 #define SLOT_USER 0x00c84ff4u
@@ -91,8 +92,10 @@ static uint32_t in_front(int which, uint32_t real, uint32_t ours, const uint8_t 
   }
   VirtualProtect(g_front, 2 * sizeof *g_front, PAGE_EXECUTE_READ, &old); FlushInstructionCache(GetCurrentProcess(), g_front, 2 * sizeof *g_front); return (uint32_t)(uintptr_t)f;
 }
+static int g_with_mods; uint32_t link_scores(uint32_t real); void link_mods_said(void);     /* mods.c */
 static void *__cdecl l_context(void *slot) {
-  static uint32_t give[4]; uint32_t at = ISAAC_MADE_AT((uint32_t)(uintptr_t)slot); void *r = s_context(slot);
+  static uint32_t give[5]; uint32_t at = ISAAC_MADE_AT((uint32_t)(uintptr_t)slot); void *r = s_context(slot);
+  if (at == SLOT_STATS && r && g_with_mods) { give[4] = link_scores(*(uint32_t *)r); return &give[4]; }
   if (at != SLOT_MATCH && at != SLOT_NET && at != SLOT_USER && at != SLOT_FRIENDS) return r;
   extern void link_ready(void); link_ready(); int k = at == SLOT_MATCH ? 0 : at == SLOT_NET ? 1 : at == SLOT_USER ? 2 : 3; uint32_t real = r ? *(uint32_t *)r : 0;
   static const uint8_t user[] = {2}, friends[] = {7};      /* GetSteamID; GetFriendPersonaName */
@@ -112,11 +115,11 @@ static void __cdecl l_unres(void *o, uint64_t c) { if (!OURS(c)) { s_unres(o, c)
 static void __cdecl l_run(void) { s_run(); CpuState s = {.ESP = (uint32_t)(uintptr_t)&g_text[500]}; imp_steam_api__SteamAPI_RunCallbacks(&s); }
 
 /* ---- numbers ------------------------------------------------------- */
-double __wrap_sin(double), __wrap_cos(double), __wrap_asin(double), __wrap_acos(double), __wrap_atan(double), __wrap_exp(double), __wrap_log(double), __wrap_log10(double), __wrap_pow(double, double), __wrap_atan2(double, double);
+double __wrap_sin(double), __wrap_tan(double), __wrap_cos(double), __wrap_asin(double), __wrap_acos(double), __wrap_atan(double), __wrap_exp(double), __wrap_log(double), __wrap_log10(double), __wrap_pow(double, double), __wrap_atan2(double, double);
 /* The game gives the number in XMM0 and wants the answer there; the calculations are done in 64 bits whatever the game has
  * asked of the old unit. */
 #define ONE(n) __asm__(".globl _l_" #n "\n_l_" #n ":\n  pushl %ebp\n  movl %esp, %ebp\n  andl $-16, %esp\n  subl $16, %esp\n  movsd %xmm0, (%esp)\n  call ___wrap_" #n "\n  fstpl (%esp)\n  movsd (%esp), %xmm0\n  movl %ebp, %esp\n  popl %ebp\n  ret\n"); void l_##n(void);
-ONE(sin) ONE(cos) ONE(asin) ONE(acos) ONE(atan) ONE(exp) ONE(log) ONE(log10)
+ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(acos) ONE(atan) ONE(exp) ONE(log) ONE(log10)
 __asm__(".globl _l_pow\n_l_pow:\n  pushl %ebp\n  movl %esp, %ebp\n  andl $-16, %esp\n  subl $16, %esp\n  movsd %xmm0, (%esp)\n  movsd %xmm1, 8(%esp)\n  call ___wrap_pow\n  fstpl (%esp)\n  movsd (%esp), %xmm0\n  movl %ebp, %esp\n  popl %ebp\n  ret\n"); void l_pow(void);
 __asm__(".globl _l_atan2\n_l_atan2:\n  pushl %ebp\n  movl %esp, %ebp\n  andl $-16, %esp\n  subl $16, %esp\n  fstpl 8(%esp)\n  fstpl (%esp)\n  call ___wrap_atan2\n  movl %ebp, %esp\n  popl %ebp\n  ret\n"); void l_atan2(void);
 
@@ -155,6 +158,7 @@ static DWORD WINAPI together(void *x) {
   if (!net) return 0;
   WinHttpSetTimeouts(net, 6000, 6000, 6000, 6000);
   for (;; Sleep(500)) {
+    if (g_with_mods) link_mods_said();
     char s[256], *f[8] = {0}; duo_net_status(s, sizeof s); int n = 0; for (char *p = s; p && n < 8;) { f[n++] = p; if ((p = strchr(p, '\t'))) *p++ = 0; } if (n < 7) continue;
     int room = *f[0] != '-', open = !strcmp(f[0], "host") && *f[2] == '1', looking = *f[3] == '1', want = open || (looking && !room && g_codes[0]);
     if (want && stun < 2 && GetTickCount64() - tried > 2000) { int k = resolve(a, sizeof a); tried = GetTickCount64(); if (k > stun) { duo_net_stun(a); stun = k; } }      /* both, or a hard network is not known */
@@ -165,6 +169,17 @@ static DWORD WINAPI together(void *x) {
     if (ask(net, open ? L"/2/host" : L"/2/find", b, o, sizeof o) < 0) { wait = wait * 2 > 30000 ? 30000 : wait * 2; continue; }
     wait = 3000; addresses(o, a, sizeof a); if (open) { told = 1; duo_net_punch(a); } else duo_net_far(a);
   }
+}
+
+/* ---- memory -------------------------------------------------------- */
+/* The game leaves some fields of what it makes without a value, and each computer has something else there: with others, new memory is empty for all
+ * (jit_dispatch.c, h_fresh). */
+static uint32_t g_manager, g_first;                          /* the game's NetManager: where it is, and where in it the first of the two that say there is somebody else */
+static void *(__cdecl *s_malloc)(size_t);
+static void *__cdecl l_malloc(size_t n) {
+  void *p = s_malloc(n); uint32_t m = p && g_manager ? *(const uint32_t *)(uintptr_t)g_manager : 0;
+  if (m && *(const uint32_t *)(uintptr_t)(m + g_first) != *(const uint32_t *)(uintptr_t)(m + g_first + 4u)) memset(p, 0, n);
+  return p;
 }
 
 /* ---- going in ------------------------------------------------------ */
@@ -199,7 +214,7 @@ static int the_game(void) {
 static void write_ini(const char *key) {
   FILE *f = fopen(g_ini, "wb"); if (!f) return;
   char code[10]; code_of(key, code);
-  fprintf(f, "; TboiDroid Link: rooms with TboiDroid Duo, from the game's own Online menu.\r\n; on=0: the game's own rooms, with Steam, as always.\r\n; name: what the others see. Empty, the name you have on Steam.\r\n[link]\r\non=1\r\nname=\r\n; Give your code to your friends, and write theirs here, with spaces between them: friends=ABCD-EFGH JKLM-NPQR\r\nyour_code=%s\r\nfriends=\r\n; Yours alone: who has this key can pass for you. Never give it to anybody.\r\nkey=%s\r\n", code, key); fclose(f);
+  fprintf(f, "; TboiDroid Link: rooms with TboiDroid Duo, from the game's own Online menu.\r\n; on=0: the game's own rooms, with Steam, as always.\r\n; name: what the others see. Empty, the name you have on Steam.\r\n[link]\r\non=1\r\nname=\r\n; mods=1: to play with mods, when everybody has the same ones.\r\nmods=0\r\n; Give your code to your friends, and write theirs here, with spaces between them: friends=ABCD-EFGH JKLM-NPQR\r\nyour_code=%s\r\nfriends=\r\n; Yours alone: who has this key can pass for you. Never give it to anybody.\r\nkey=%s\r\n", code, key); fclose(f);
 }
 /* The name of who plays, as Steam has it. Not the computer's: many are called after their owner. */
 static void steam_name(char *out, size_t cap) {
@@ -219,7 +234,14 @@ static void settle(void) {
   for (char *p = fr;; ++p) { if (*p && *p != ' ' && *p != ',' && *p != ';') { char u = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p); if (u == '-') continue; if (k < 9) { if (k < 8 && strchr(LETTERS, u)) c[k++] = u; else k = 9; } continue; } if (k == 8 && m < 16) { c[8] = 0; o += (size_t)snprintf(g_codes + o, sizeof g_codes - o, "%s\"%s\"", m++ ? "," : "", c); } k = 0; if (!*p) break; }
   duo_net_setup(g_folder, name); isaac_log("%d friends far away", m); CloseHandle(CreateThread(NULL, 0, together, NULL, 0, NULL));
 }
-static void ready(void) { static int once; if (!once) { once = 1; settle(); } }
+int link_mods(int v22, int lua_ready, uint32_t rooms, uint32_t net); void duo_mods_start(int on); struct link_number { const char *name; void (*f)(void); }; int link_lua(const struct link_number *n, int many); static int g_lua;
+static void with_mods(void) {                               /* after the rooms: they have to be ours before anything else */
+  wchar_t w[MAX_PATH + 8]; char u[3 * MAX_PATH + 40]; DWORD n = GetModuleFileNameW(NULL, w, MAX_PATH); if (!n || n >= MAX_PATH) { g_with_mods = 0; return; }
+  wchar_t *b = wcsrchr(w, L'\\'); if (b) *b = 0;
+  int k = snprintf(u, sizeof u, "ISAAC_NATIVE_MODS_DIR="); if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, u + k, 3 * MAX_PATH, NULL, NULL)) { g_with_mods = 0; return; }
+  strcat(u, "/mods"); _putenv(u); duo_mods_start(1); g_with_mods = link_mods(g_22, g_lua, g_on ? object(SLOT_MATCH) : 0, g_on ? object(SLOT_NET) : 0);
+}
+static void ready(void) { static int once; if (!once) { once = 1; settle(); if (g_with_mods) with_mods(); } }
 static int __cdecl l_user(void) { static int (__cdecl *real)(void); if (!real) { ready(); real = (void *)GetProcAddress(GetModuleHandleA("steam_api.dll"), "SteamAPI_GetHSteamUser"); } return real ? real() : 0; }
 void link_ready(void) { ready(); }
 BOOL WINAPI DllMain(HINSTANCE me, DWORD why, void *x) {
@@ -232,6 +254,9 @@ BOOL WINAPI DllMain(HINSTANCE me, DWORD why, void *x) {
   g_on = hook(0xb3ba98, l_context, &s_context) && hook(0xb3ba80, l_run, &s_run) && hook(0xb3ba88, l_reg, &s_reg) && hook(0xb3ba90, l_unreg, &s_unreg) && hook(0xb3ba8c, l_res, &s_res) && hook(0xb3ba94, l_unres, &s_unres) && hook(0xb3ba9c, l_user, NULL);
   static const struct { uint32_t at; void (*f)(void); } N[] = {{0xb3b870, l_atan2}, {0xb3b880, l_acos}, {0xb3b884, l_asin}, {0xb3b898, l_cos}, {0xb3b89c, l_exp}, {0xb3b8a0, l_log10}, {0xb3b8a4, l_log}, {0xb3b8a8, l_pow}, {0xb3b8ac, l_sin}, {0xb3b8b4, l_atan}};
   for (unsigned i = 0; i < sizeof N / sizeof *N; ++i) g_on &= hook(N[i].at, (const void *)N[i].f, NULL);
+  g_first = g_22 ? 0x4b6b0u : 0x4b6a8u; g_manager = (g_22 ? 0xca41dcu : 0xc9b194u) + link_moved; g_on &= hook(0xb3b85c, (const void *)l_malloc, &s_malloc);
+  static const struct link_number L[] = {{"_libm_sse2_exp_precise", l_exp}, {"_libm_sse2_log10_precise", l_log10}, {"_libm_sse2_log_precise", l_log}, {"_libm_sse2_acos_precise", l_acos}, {"_libm_sse2_cos_precise", l_cos}, {"_libm_sse2_sin_precise", l_sin}, {"_libm_sse2_tan_precise", l_tan}, {"_libm_sse2_pow_precise", l_pow}, {"_libm_sse2_asin_precise", l_asin}, {"_CIatan2", l_atan2}};
+  g_with_mods = g_on && GetPrivateProfileIntA("link", "mods", 0, g_ini) == 1; if (g_with_mods) g_lua = link_lua(L, sizeof L / sizeof *L);
   isaac_log(g_on ? "the rooms are ours" : "something could not be put in its place"); return TRUE;
 }
 
